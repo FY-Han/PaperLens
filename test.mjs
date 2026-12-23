@@ -52,12 +52,12 @@ function authHarness(){
  ctx.routeLogin({id,browser},p)
  }}
 }
-test('clipboard route stays local and default route launches browser',()=>{
+test('clipboard route stays local and obsolete default route is ignored',()=>{
  const h=authHarness(),url='https://auth.openai.com/api/accounts/authorize?code_challenge=test'
  h.run('copyLogin',url)
  assert.deepEqual(h.copied,[url]);assert.equal(h.opened.length,0)
  assert.equal(h.tips.length,1);assert(!h.tips[0].includes(url))
- h.run('login',url);assert.deepEqual(h.opened,[url]);assert.equal(h.copied.length,1)
+ h.run('login',url);assert.deepEqual(h.opened,[]);assert.equal(h.copied.length,1)
 })
 test('reject untrusted or stale authorization links',()=>{
  const h=authHarness()
