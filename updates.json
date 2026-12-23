@@ -3,9 +3,9 @@
     "paperlens@local.invalid": {
       "updates": [
         {
-          "version": "0.1.13",
-          "update_link": "https://github.com/FY-Han/PaperLens/releases/download/v0.1.13/PaperLens-0.1.13.xpi",
-          "update_hash": "sha256:b9983ba7e7bd9a56c42c82a96e3ff554c86e655a38e0ac81af7b9ac299ed1522",
+          "version": "0.1.14",
+          "update_link": "https://github.com/FY-Han/PaperLens/releases/download/v0.1.14/PaperLens-0.1.14.xpi",
+          "update_hash": "sha256:2a3f0cd0fa2227653ef7f4e5b1743064baccfc469cde6d4ff454f805ee807bc8",
           "applications": {
             "zotero": {
               "strict_min_version": "10.0",
