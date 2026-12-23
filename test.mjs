@@ -65,3 +65,17 @@ test('reject untrusted or stale authorization links',()=>{
  h.run('copyLogin','https://auth.openai.com/?code_challenge=test',99)
  assert.equal(h.cancel.length,1);assert.equal(h.copied.length+h.opened.length,0)
 })
+test('OpenAthens preserves article IDs but excludes secrets and unsafe schemes',()=>{
+ const c=vm.createContext({URL})
+ vm.runInContext(readFileSync('bootstrap.js','utf8'),c)
+ const u=new URL(c.athensTarget('https://journals.plos.org/article?id=10.1/test&token=abc#hash'))
+ assert.equal(u.hostname,'go.openathens.net')
+ assert.equal(u.searchParams.get('url'),'https://journals.plos.org/article?id=10.1%2Ftest')
+ assert.equal(c.athensTarget('http://example.org'),null)
+ assert.equal(c.athensTarget('https://go.openathens.net/'),null)
+})
+test('download list excludes pre-existing files',()=>{
+ const c=vm.createContext({URL})
+ vm.runInContext(readFileSync('bootstrap.js','utf8'),c)
+ assert.deepEqual(c.newFiles(new Set(['old.pdf']),['old.pdf','new.pdf']),['new.pdf'])
+})

@@ -95,15 +95,17 @@ function popup({doc,params,append,reader}){
  cancel()
  const box=doc.createElement('div')
  box.className='paperlens-panel'
- box.style.cssText='display:block;box-sizing:border-box;width:286px;max-width:85vw;padding:8px 10px;border-top:1px solid #8884;font:13px/1.55 system-ui;text-align:left;color:inherit;white-space:normal;'
+ box.style.cssText='display:block;box-sizing:border-box;width:100%;min-width:0;max-width:100%;overflow-wrap:anywhere;padding:6px 2px;font:13px/1.55 system-ui;text-align:left;color:inherit;white-space:normal;'
  function el(tag,value,style=''){
  const a=doc.createElement(tag);a.textContent=value;a.style.cssText=style;box.appendChild(a);return a
  }
- const label=el('div','研读 · 正在连接本地服务','font-size:11px;opacity:.8;margin-bottom:5px')
- const result=el('div','','white-space:pre-wrap;overflow:auto;overflow-wrap:anywhere;max-height:175px;user-select:text;cursor:text')
- const show=s=>{result.textContent=s}
+ const label=el('div','正在连接…','font-size:11px;opacity:.75;white-space:normal;overflow-wrap:anywhere')
+ const result=el('div','','white-space:pre-wrap;overflow:auto;overflow-wrap:anywhere;max-height:min(175px,30vh);word-break:break-word;user-select:text;cursor:text')
+ const show=s=>{result.textContent=s;paint()}
+ const bar=el('div','','display:flex;flex-wrap:wrap;align-items:center;gap:4px;width:100%;margin-top:4px')
  function button(title,fn,primary=false){
- const b=el('button',title,'display:inline-block;width:auto;height:auto;padding:4px 7px;margin:3px 3px 0 0;border:0;border-radius:5px;cursor:pointer;font:12px system-ui;'+(primary?'background:#18665c;color:white':'background:#8882;color:inherit'))
+ const b=el('button',title,'display:inline-block;width:auto;height:auto;box-sizing:border-box;max-width:100%;min-width:0;white-space:normal;padding:4px 6px;margin:0;border:0;border-radius:5px;cursor:pointer;font:12px system-ui;'+(primary?'background:#18665c;color:white':'background:#8882;color:inherit'))
+ bar.appendChild(b)
  b.addEventListener('click',e=>{if(e.isTrusted){e.stopPropagation();fn()}})
  return b
  }
@@ -112,7 +114,7 @@ function popup({doc,params,append,reader}){
  if(!session?.confirmed||!session.model)return
  if(current?.show===show&&!force)return
  cancel();output='';show('翻译中…')
- const job=current={id:++serial,show}
+ const job=current={id:++serial,show};paint()
  job.timer=setTimeout(async()=>{
  if(current!==job||!box.isConnected){if(current===job)cancel();return}
  job.sent=true
@@ -121,23 +123,31 @@ function popup({doc,params,append,reader}){
  current=null
  output=r.text||''
  show(r.error||output)
- if(r.cached)label.textContent='本地缓存 · '+session.model
+ if(r.cached)label.textContent='本地缓存'
  if(r.blocked||r.error)await update('status',false)
  },delay)
  }
- const translate=button('翻译',()=>run(),true)
+ const translate=button('翻译',async()=>{
+ if(!session?.ok){await preferences();return update('status',false)}
+ if(!session.confirmed){if(!approveUsage())return;await update('confirm',false)}
+ if(!session?.model)await update('refresh',false)
+ if(session?.confirmed&&session.model)run()
+ },true)
  const stop=button('取消',cancel)
  const copy=button('复制',()=>{if(output)Components.classes['@mozilla.org/widget/clipboardhelper;1'].getService(Components.interfaces.nsIClipboardHelper).copyString(output)})
  const again=button('重译',()=>run(true))
- const copyLogin=button('复制授权链接',()=>{show('正在生成授权链接…');update('copyLogin',false)},true)
+ const settings=button('设置',async()=>{await preferences();await update('status',false)})
  const manage=button('管理用量',()=>Zotero.launchURL(usage))
- const confirm=button('确认积分设置',()=>{
- if(Zotero.getMainWindow().confirm('请先在 ChatGPT 设置 → 用量中关闭允许应用使用积分，并关闭自动充值。插件无法核验这两个设置。\n确认已关闭或账户没有这些功能？确认后仅将所选文字发送到 OpenAI 云端。'))update('confirm',false)
- })
- const resume=button('恢复',()=>{if(Zotero.getMainWindow().confirm('已核实套餐额度恢复且应用仍禁止使用积分？'))update('resume',false)})
- const settings=button('设置',()=>preferences())
- const controls=[translate,stop,copy,again,copyLogin,manage,confirm,resume,settings]
- for(const b of controls)b.style.display='none'
+ function paint(){
+  const busy=current?.show===show
+  const s=session||{}
+  label.textContent=s.blocked?'用量受限 · 已暂停':s.ok?'':s.error||'请在设置中复制授权链接登录'
+  label.title=s.model||''
+  const visible=busy?[stop]:s.blocked?[manage,settings]:!s.ok?[translate,settings]:output?[copy,again]:[translate,...(!s.model?[settings]:[])]
+  for(const b of [translate,stop,copy,again,manage,settings])b.style.display=visible.includes(b)?'inline-block':'none'
+ }
+ paint()
+
  async function update(op,auto){
  let r=await rpc(op,{},op==='copyLogin'?show:undefined)
  if(r.error){show(r.error);r=await rpc('status')}
@@ -145,27 +155,33 @@ function popup({doc,params,append,reader}){
  if(!box.isConnected)return
  session=r
  const ready=r.ok&&r.confirmed&&r.model
- label.textContent=r.error|| (r.blocked?'用量受限 · 已暂停':r.ok?'Using ChatGPT plan · '+(r.model||'请在设置中刷新模型'):'研读 · 云端翻译需授权使用 ChatGPT 套餐')
- for(const b of controls)b.style.display='none'
- for(const b of [manage,settings,...(ready?[translate,stop,copy,again]:[]),...(!r.ok?[copyLogin]:[]),...(r.ok&&!r.confirmed?[confirm]:[]),...(r.blocked?[resume]:[])])b.style.display='inline-block'
+ paint()
  if(auto&&ready&&!r.blocked&&Services.prefs.getBoolPref(prefix+'auto',false)&&/[a-z]/i.test(text))run(false,320)
  }
  append(box)
+ const parent=box.closest('.selection-popup')
+ if(parent){parent.style.maxWidth='min(360px,85vw)';parent.style.width='min(320px,80vw)';parent.style.boxSizing='border-box'}
+ for(let a=box.parentElement;a&&parent&&a!==parent;a=a.parentElement){a.style.minWidth='0';a.style.maxWidth='100%';a.style.boxSizing='border-box'}
  const watch=setInterval(()=>{
   if(stopped||!box.isConnected){clearInterval(watch);if(current?.show===show)cancel()}
  },250)
  update('status',true).then(()=>{if(session?.ok&&!session.model&&!session.blocked)return update('refresh',true)}).catch(()=>show('读取账户失败，请重新划词'))
 }
+function approveUsage(){return Zotero.getMainWindow().confirm('首次翻译将把选区发送至 OpenAI。请在 ChatGPT 用量设置中禁止应用使用积分并关闭自动充值。插件无法代查。确认已关闭或账户无此功能？')}
 async function preferences(){
  const win=Zotero.getMainWindow()
  const s=await rpc('status')
  const auto=Services.prefs.getBoolPref(prefix+'auto',false)
  const action=[...waiting.values()].some(h=>h.op==='copyLogin')?'取消登录':s.ok?'退出登录':'复制授权链接'
  const options=[auto?'关闭自动翻译':'开启自动翻译（未缓存的选区将发送至云端）','刷新并选择模型','管理 ChatGPT 用量','清空本地译文缓存',action]
+ if(s.ok&&!s.confirmed)options.push('确认积分设置')
+ if(s.blocked)options.push('额度恢复后解除暂停')
  const choice={}
- if(!Services.prompt.select(win,'研读 · PaperLens',s.error||(s.ok?'套餐已授权 · '+(s.model||'待刷新'):'尚未授权套餐')+(s.blocked?' · 已暂停':''),options,choice))return
+ if(!Services.prompt.select(win,'研读 · PaperLens',s.error||(s.ok?'Using ChatGPT plan · '+(s.model||'待刷新'):'尚未授权套餐')+(s.blocked?' · 已暂停':''),options,choice))return
  let r
- switch(choice.value){
+ if(options[choice.value]==='确认积分设置'){if(approveUsage())r=await rpc('confirm')}
+ else if(options[choice.value]==='额度恢复后解除暂停'){if(win.confirm('已核实套餐额度恢复且应用仍禁止使用积分？'))r=await rpc('resume')}
+ else switch(choice.value){
  case 0:Services.prefs.setBoolPref(prefix+'auto',!auto);break
  case 1:{
  r=await rpc('refresh')
@@ -245,6 +261,55 @@ async function choosePDF(win,item){
  if(!win.confirm('确认将下列文件附到这篇文献？\n\n'+PathUtils.filename(fp.file)+'\n\n'+item.getField('title')))return false
  return attachPDF(item.id,fp.file)
 }
+function athensTarget(value){
+ try{
+  const u=new URL(value)
+  if(u.protocol!=='https:'||u.username||u.password||u.port||!u.hostname.includes('.')||/^(doi\.org|dx\.doi\.org|go\.openathens\.net|localhost|[\d.]+)$/.test(u.hostname))return null
+  for(const key of [...u.searchParams.keys()])if(!/^(id|doi|articleid|arnumber|pii|sidarticle)$/i.test(key))u.searchParams.delete(key);u.hash=''
+  return 'https://go.openathens.net/redirector/nyu.edu?url='+encodeURIComponent(u.href)
+ }catch{return null}
+}
+async function publisherLink(item){
+ const doi=Zotero.Utilities.cleanDOI(item.getField('DOI')||item.getExtraField('DOI')||'')
+ if(doi)try{
+  const r=await Zotero.HTTP.request('HEAD','https://doi.org/'+doi,{timeout:9000,errorDelayMax:0,successCodes:false})
+  const link=athensTarget(r.responseURL)
+  if(link)return link
+ }catch{}
+ return athensTarget(item.getField('url'))
+}
+async function downloadList(dir){
+ return (await IOUtils.getChildren(dir)).filter(p=>/\.pdf$/i.test(p))
+}
+function newFiles(before,after){return after.filter(p=>!before.has(p))}
+async function libraryPDF(win,item){
+ const catalog=nyuURL(item)
+ const link=await publisherLink(item)||catalog
+ if(!link)return choosePDF(win,item)
+ let dir,before
+ try{
+  const {Downloads}=ChromeUtils.importESModule('resource://gre/modules/Downloads.sys.mjs')
+  dir=await Downloads.getSystemDownloadsDirectory()
+  before=new Set(await downloadList(dir))
+ }catch{}
+ Zotero.launchURL(link)
+ const title=item.getField('title')
+ while(!stopped&&!win.closed){
+  const opt={}
+  if(!Services.prompt.select(win,'PaperLens · NYU',title+'\n\n请在浏览器中完成授权和下载，再识别本次新增的 PDF。',['识别新 PDF','手动选择文件','打开 NYU 馆藏','跳过此篇','结束'],opt)||opt.value===4)return 'end'
+  if(opt.value===3)return false
+  if(opt.value===2&&catalog){Zotero.launchURL(catalog);continue}
+  if(opt.value!==0||!before)return choosePDF(win,item)
+  let files=[]
+  try{files=newFiles(before,await downloadList(dir))}catch{}
+  if(!files.length){win.alert('尚未发现新增 PDF。请等待下载完成或手动选择文件。');continue}
+  const pick={}
+  if(!Services.prompt.select(win,'确认附件','请选择与这篇文献对应的 PDF，确认后将直接附加。\n\n'+title,files.map(p=>PathUtils.filename(p)),pick))continue
+  return attachPDF(item.id,files[pick.value])
+ }
+ return 'end'
+}
+
 async function pdfAction(win,ids){
  if(!ids.length||pdfBusy)return
  pdfBusy=true
@@ -252,7 +317,7 @@ async function pdfAction(win,ids){
  const selected=ids.filter(eligiblePaper)
  if(!selected.length)return win.alert('所选文献已有 PDF 或不允许添加附件。')
  const mode={}
- if(!Services.prompt.select(win,'PaperLens · 添加 PDF','可添加 '+selected.length+' 篇，跳过 '+(ids.length-selected.length)+' 篇。在线查找会向检索服务发送文献标识或题名。',['自动查找并附加 PDF','打开 NYU 馆藏并选择下载的 PDF','从本机选择 PDF'],mode))return
+ if(!Services.prompt.select(win,'PaperLens · 添加 PDF','可添加 '+selected.length+' 篇，跳过 '+(ids.length-selected.length)+' 篇。在线查找会向检索服务发送文献标识或题名。',['自动查找并附加 PDF','NYU OpenAthens · 下载后识别新 PDF','从本机选择 PDF'],mode))return
  let added=0,failed=0,skipped=ids.length-selected.length
  const remaining=[]
  for(const id of selected){
@@ -265,20 +330,15 @@ async function pdfAction(win,ids){
    if(selected.length>1)await Zotero.Promise.delay(1000)
   }else remaining.push(id)
  }
- if(mode.value===0&&remaining.length&&!win.confirm('已添加 '+added+' 篇。另有 '+remaining.length+' 篇未能自动获取。要逐篇通过 NYU 馆藏查找吗？'))failed=remaining.length
+ if(mode.value===0&&remaining.length&&!win.confirm('已添加 '+added+' 篇。另有 '+remaining.length+' 篇未能自动获取。要逐篇通过 NYU OpenAthens 查找并识别下载目录中新增的 PDF 吗？'))failed=remaining.length
  else for(const id of remaining){
   if(stopped||win.closed)return
   const item=eligiblePaper(id)
   if(!item){skipped++;continue}
   try{
-   if(mode.value!==2){
-    const link=nyuURL(item)
-    if(link)Zotero.launchURL(link)
-    const next={}
-    if(!Services.prompt.select(win,'PaperLens · NYU',item.getField('title')+'\n\n'+(link?'在浏览器中登录 NYU，下载 PDF 后再选择文件。':'缺少检索信息，可选择本地文件。'),['选择 PDF','跳过此篇','结束'],next)||next.value===2){skipped=ids.length-added-failed;break}
-    if(next.value===1){skipped++;continue}
-   }
-   if(await choosePDF(win,item))added++
+   const saved=mode.value===2?await choosePDF(win,item):await libraryPDF(win,item)
+   if(saved==='end'){skipped=ids.length-added-failed;break}
+   if(saved)added++
    else skipped++
   }catch{failed++;win.alert('未能附加文件，请确认文件是有效 PDF 且文库可写。\n'+item.getField('title'))}
  }
@@ -315,6 +375,7 @@ async function shutdown(){
  if(child)await child.stdin.close()
  finishAll()
 }
+
 
 
 

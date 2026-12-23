@@ -1,28 +1,28 @@
-# 研读 · PaperLens 0.1.5
+# 研读 · PaperLens 0.1.6
 FY-Han · Windows x64 · Zotero 10 · 第一阶段预览版，供个人非商业开发与实验使用。
 
-在 PDF 中选中英文，在原生选区弹窗里翻译、复制、取消或重译。默认手动，自动模式需在工具菜单开启。登录时选择“复制授权链接”，在本机指定浏览器或 Chrome 用户配置中粘贴授权。首次使用请阅读《安装与验收.md》，特别是用量设置。安装仅需 PaperLens-0.1.5.xpi。它内含独立运行的 Node.js 和官方本地开发套件，无需 API 密钥、Codex 进程或额外安装服务。
+在 PDF 中选中英文，在原生选区弹窗里翻译、复制、取消或重译。默认手动，自动模式需在工具菜单开启。登录时选择“复制授权链接”，在本机指定浏览器或 Chrome 用户配置中粘贴授权。首次使用请阅读《安装与验收.md》，特别是用量设置。安装仅需 PaperLens-0.1.6.xpi。它内含独立运行的 Node.js 和官方本地开发套件，无需 API 密钥、Codex 进程或额外安装服务。
 
-[下载 v0.1.5](https://github.com/FY-Han/PaperLens/releases/download/v0.1.5/PaperLens-0.1.5.xpi) · [更新清单](updates.json)
+[下载 v0.1.6](https://github.com/FY-Han/PaperLens/releases/download/v0.1.6/PaperLens-0.1.6.xpi) · [更新清单](updates.json)
 
-从 v0.1.0 或 v0.1.1 升级时，需手动覆盖安装一次 v0.1.5，无需卸载。之后在 Zotero 的“工具 → 插件”中保持“允许自动更新”开启，也可以通过齿轮菜单检查更新。
+从 v0.1.0 或 v0.1.1 升级时，需手动覆盖安装一次 v0.1.6，无需卸载。之后在 Zotero 的“工具 → 插件”中保持“允许自动更新”开启，也可以通过齿轮菜单检查更新。
 
 ## 为所选文献添加 PDF
 选中一个或多个文献条目，右键选择 **PaperLens · 为所选文献添加 PDF…**。跳过已有 PDF 和只读条目。下载和附加操作不调用 ChatGPT。
 
 - 自动查找会依次使用 Zotero 的 DOI、文献网址、开放获取来源和 NYU OpenURL。未找到时可以转到 NYU 手动获取。
-- 通过 NYU 获取时，在浏览器完成学校认证并下载 PDF。返回 Zotero 选择文件，核对标题后确认。浏览器中的订阅权限不会自动转移到插件。
+- NYU OpenAthens 会尝试打开出版社文章页，也可选择 NYU 馆藏。浏览器有有效会话时通常无需再次登录。下载完成后点“识别新 PDF”，核对文件名和题名后确认。只检查系统默认下载目录中此次新增的 PDF 文件名。自定义路径、重名覆盖或未找到时请手动选择。
 - 本地添加可逐篇选择文件。插件将 PDF 复制到对应条目下，遵循该文库的同步设置，不会移动原件。
 
 在线查找会将文献标识或标题发送到相应检索服务。请核对匹配结果，尤其是仅有标题的文献。已有 PDF 附件即跳过，包括文件暂不可用的附件。详见 [NYU 馆藏查询说明](https://guides.nyu.edu/zotero/library-lookup)。
 
 ## 验证范围
-在 Windows 上进行了 9 项测试。覆盖断词与符号、缓存键、DPAPI、限额分类、缓存落盘及清空、真实 SDK 未连接时的拒绝行为、联网生成官方授权链接及取消。隔离的 Zotero 10.0.11 测试配置加载了带测试入口的 XPI，打开测试 PDF，使用阅读器内部回调触发测试选区，确认原生颜色栏、插件登录入口和未连接状态。发布版不含测试入口。
+在 Windows 上进行了 11 项测试。覆盖断词与符号、缓存键、DPAPI、限额分类、缓存落盘及清空、真实 SDK 未连接时的拒绝行为、联网生成官方授权链接及取消。隔离的 Zotero 10.0.11 测试配置加载了带测试入口的 XPI，打开测试 PDF，使用阅读器内部回调触发测试选区，确认原生颜色栏、插件登录入口和未连接状态。发布版不含测试入口。
 
 尚未用个人账户完成授权，未验证实机鼠标划词、可用模型列表、真实译文与缓存复用、令牌轮换、真实额度耗尽或已有批注和笔记的回归。以上均须实测才能认定第一阶段完成。未实现第二、三阶段的解释、快捷键、术语表、笔记、侧栏、全文问答、摘要及导出。
 
 ## 从源码构建
-将 PaperLens-source.zip 解压到独立目录，例如 project/src。Windows x64 需 Git、Node.js 22.12+、npm、PowerShell 和网络。检查同级 outputs 文件夹，构建会覆盖同名产物。在源码目录运行 `./build.ps1`。脚本获取固定提交的官方 SDK、安装锁定依赖、构建、核对 XPI 文件并执行测试。已有依赖时可运行 `node build.mjs --source` 和 `./node_modules/node-win-x64/bin/node.exe --test test.mjs`。最后一项测试需要连接官方授权服务，不会打开浏览器或发送推理请求。
+将 PaperLens-source.zip 解压到独立目录，例如 project/src。Windows x64 需 Git、Node.js 22.12+、npm、PowerShell 和网络。检查同级 outputs 文件夹，构建会覆盖同名产物。在源码目录运行 `./build.ps1`。脚本获取固定提交的官方 SDK、安装锁定依赖、构建、核对 XPI 文件并执行测试。已有依赖时可运行 `node build.mjs --source` 和 `./node_modules/node-win-x64/bin/node.exe --test test.mjs`。OAuth 测试需要连接官方授权服务，不会打开浏览器或发送推理请求。
 
 ## 发布更新
 构建脚本读取 manifest.json 中的版本并在输出目录生成 updates.json。先上传对应 GitHub Release 的 XPI，核对 SHA-256 后，再将同一次构建的更新清单提交至 main。仅发布 Release 不会改变客户端收到的版本。保持插件 ID 和更新地址不变。
