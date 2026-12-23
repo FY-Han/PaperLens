@@ -354,7 +354,7 @@ function popup({doc,params,append,reader}){
    b.style.background=on?'#14695e':'transparent'
    b.style.color=on?'white':'inherit'
   }
-  label.textContent=copied?'已复制':s.blocked?'用量受限':busy?'翻译中':!session?'连接中':!s.ok?'请先登录':cached&&!original?'本地缓存':''
+  label.textContent=copied?'已复制':s.blocked?'用量受限':busy?'翻译中':!session?'连接中':!s.ok?(s.unavailable?'暂时无法读取授权':s.reconnect?'授权需要重新连接':'请先登录'):cached&&!original?'本地缓存':''
   label.title=s.model||''
   result.setAttribute('aria-label',original?'英文原文':'中文译文')
   icon(copy,copied?'done':'copy',original?'复制原文':'复制译文')
@@ -393,7 +393,7 @@ async function preferences(){
  const win=Zotero.getMainWindow()
  const s=await rpc('status')
  const auto=Services.prefs.getBoolPref(prefix+'auto',false)
- const action=[...waiting.values()].some(h=>h.op==='copyLogin')?'取消登录':s.ok?'退出登录':'复制授权链接'
+ const action=s.unavailable?'重新读取授权':[...waiting.values()].some(h=>h.op==='copyLogin')?'取消登录':s.ok?'退出登录':'复制授权链接'
  const options=[auto?'关闭自动翻译':'开启自动翻译（未缓存的选区将发送至云端）','刷新并选择模型','管理 ChatGPT 用量','清空本地译文缓存',action]
  if(s.ok&&!s.confirmed)options.push('确认积分设置')
  if(s.blocked)options.push('额度恢复后解除暂停')
@@ -408,11 +408,14 @@ async function preferences(){
  r=await rpc('refresh')
  if(!r.models?.length){win.alert(r.error||'暂无可用模型，请检查授权及用量');return}
  const n={}
- if(Services.prompt.select(win,'选择模型','Using ChatGPT plan',r.models,n))r=await rpc('model',{model:r.models[n.value]})
+ const rates={'gpt-6-luna':[2.5,.25,12.5],'gpt-5.6-luna':[5,.5,30],'gpt-6-sol':[50,5,250],'gpt-6.1-sol':[50,2.5,250],'gpt-6.2-sol':[50,2.5,250],'gpt-5.6-sol':[125,12.5,750],'gpt-6.1-terra':[25,1.25,125],'gpt-5.6-terra':[50,5,300],'gpt-6-astra':[250,25,1250],'gpt-6.2-astra':[200,10,1000],'gpt-6.3-astra':[200,10,1000]}
+ const labels=r.models.map(id=>(id===r.model?'✓ ':'')+id+(id==='gpt-6-luna'?'（默认）':'')+' · '+(rates[id]?.join(' / ')||'费率未列出'))
+ if(Services.prompt.select(win,'选择模型','标准速度 · Credits / 百万 Token（输入 / 缓存输入 / 输出）。这里显示额外积分费率，请在管理用量中查看套餐剩余额度。',labels,n))r=await rpc('model',{model:r.models[n.value]})
  break}
  case 2:Zotero.launchURL(usage);break
  case 3:if(win.confirm('清空所有本地译文？')){cancel();r=await rpc('clear')}break
  case 4:
+ if(action==='重新读取授权')return preferences()
  if(action==='复制授权链接')r=await rpc('copyLogin')
  else if(action==='退出登录'){cancel();Services.prefs.setBoolPref(prefix+'auto',false);r=await rpc('logout')}
  else if(child)await child.stdin.write('{"op":"cancelLogin"}\n');break

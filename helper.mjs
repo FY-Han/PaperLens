@@ -17,8 +17,8 @@ async function status(refresh=false){
  const ok=s.status==='connected'&&s.sharing
  if(!ok)models=[]
  if(refresh&&ok&&!locked())models=(await ai.listModels({signal:AbortSignal.timeout(30000)})).map(x=>x.slug)
- const preferred=models.find(x=>/mini|nano/i.test(x))||models[0]
- return {ok,state:s.status,models,model:models.includes(db.flag('model'))?db.flag('model'):preferred,blocked:locked(),confirmed:ok&&db.flag('consent')===s.profileId,profile:s.profileId}
+ const preferred=models.find(x=>x==='gpt-6-luna')||models.find(x=>/mini|nano/i.test(x))||models[0]
+ return {ok,state:s.status,models,model:models.includes(db.flag('model'))?db.flag('model'):preferred,blocked:locked(),confirmed:ok&&db.flag('consent')===s.profileId,profile:s.profileId,reconnect:s.status==='reauth_required'&&!!s.profileId,unavailable:s.status==='reauth_required'&&!s.profileId}
 }
 async function dispatch(m){
  const {id,op}=m
@@ -32,12 +32,15 @@ async function dispatch(m){
   active?.ctrl.abort()
   try{
    if(op==='login'||op==='logout'){
-    db.mark('consent','');models=[]
+    if(op==='logout')db.mark('consent','')
+    models=[]
     if(op==='login'){
      loginId=id
      try{
       const s=await ai.getSession()
-      await ai.signIn({reconsent:true,newProfile:m.copy===true&&!!s.profileId&&s.status==='disconnected'})
+      if(s.status==='connected'&&s.sharing)return reply((await status()))
+      if(s.status==='reauth_required'&&!s.profileId)throw new ChatGPTError('storage_unavailable','Could not read saved session')
+      await ai.signIn({reconsent:s.status==='connected'&&!s.sharing,newProfile:m.copy===true&&!!s.profileId&&s.status==='disconnected'})
      }finally{loginId=undefined}
     }
     else await ai.disconnect()
@@ -86,7 +89,7 @@ async function dispatch(m){
 function failure(id,e,cancelled){
  if(limited(e))db.mark('blocked','yes')
  const code=e instanceof ChatGPTError?e.code:'local_error'
- send({id,blocked:locked(),error:locked()?'用量受限，已暂停。请管理用量':cancelled?'已取消':/token|grant|sign_in|auth/.test(code)?'授权失效，请重新连接':('请求失败，请重试 · '+code)})
+ send({id,blocked:locked(),error:locked()?'用量受限，已暂停。请管理用量':cancelled?'已取消':['refresh_not_ready','network_error','storage_unavailable'].includes(code)?'暂时无法读取或续期授权，稍后重试 · '+code:/token|grant|sign_in|auth/.test(code)?'无法使用当前授权，请在设置中查看连接状态':('请求失败，请重试 · '+code)})
 }
 const lines=createInterface({input:process.stdin})
 lines.on('line',line=>{try{dispatch(JSON.parse(line)).catch(()=>process.exit(1))}catch{process.exit(1)}})
