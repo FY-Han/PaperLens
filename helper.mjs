@@ -18,7 +18,7 @@ async function status(refresh=false){
  if(!ok)models=[]
  if(refresh&&ok&&!locked())models=(await ai.listModels({signal:AbortSignal.timeout(30000)})).map(x=>x.slug)
  const preferred=models.find(x=>x==='gpt-6-luna')||models.find(x=>/mini|nano/i.test(x))||models[0]
- return {ok,state:s.status,models,model:models.includes(db.flag('model'))?db.flag('model'):preferred,blocked:locked(),confirmed:ok&&db.flag('consent')===s.profileId,profile:s.profileId,reconnect:s.status==='reauth_required'&&!!s.profileId,unavailable:s.status==='reauth_required'&&!s.profileId}
+ return {ok,state:s.status,models,model:models.includes(db.flag('model'))?db.flag('model'):preferred,blocked:locked(),confirmed:ok&&!!db.flag('consent'),profile:s.profileId,reconnect:s.status==='reauth_required'&&!!s.profileId,unavailable:s.status==='reauth_required'&&!s.profileId}
 }
 async function dispatch(m){
  const {id,op}=m
@@ -32,7 +32,6 @@ async function dispatch(m){
   active?.ctrl.abort()
   try{
    if(op==='login'||op==='logout'){
-    if(op==='logout')db.mark('consent','')
     models=[]
     if(op==='login'){
      loginId=id
@@ -48,7 +47,7 @@ async function dispatch(m){
    if(op==='resume')db.mark('blocked','no')
    if(op==='clear')db.clear()
    if(op==='model'&&models.includes(m.model))db.mark('model',m.model)
-   if(op==='confirm'){const s=await status();if(s.ok&&s.profile)db.mark('consent',s.profile)}
+   if(op==='confirm'){const s=await status();if(s.ok&&s.profile)db.mark('consent','confirmed')}
    const {profile,...safe}=await status(['login','refresh','resume'].includes(op))
    return reply(safe)
   }finally{accountBusy=false}
