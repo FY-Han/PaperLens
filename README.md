@@ -1,11 +1,11 @@
-# 研读 · PaperLens 0.1.11
+# 研读 · PaperLens 0.1.12
 FY-Han · Windows x64 · Zotero 10 · 第一阶段预览版，供个人非商业开发与实验使用。
 
-在 PDF 中选中英文，在原生选区弹窗里翻译、复制、取消或重译。默认手动，自动模式需在工具菜单开启。登录时选择“复制授权链接”，在本机指定浏览器或 Chrome 用户配置中粘贴授权。首次使用请阅读《安装与验收.md》，特别是用量设置。安装仅需 PaperLens-0.1.11.xpi。它内含独立运行的 Node.js 和官方本地开发套件，无需 API 密钥、Codex 进程或额外安装服务。
+在 PDF 中选中英文，在原生选区弹窗里翻译、复制、取消或重译。默认手动，自动模式需在工具菜单开启。登录时选择“复制授权链接”，在本机指定浏览器或 Chrome 用户配置中粘贴授权。首次使用请阅读《安装与验收.md》，特别是用量设置。安装仅需 PaperLens-0.1.12.xpi。它内含独立运行的 Node.js 和官方本地开发套件，无需 API 密钥、Codex 进程或额外安装服务。
 
-[下载 v0.1.11](https://github.com/FY-Han/PaperLens/releases/download/v0.1.11/PaperLens-0.1.11.xpi) · [更新清单](updates.json)
+[下载 v0.1.12](https://github.com/FY-Han/PaperLens/releases/download/v0.1.12/PaperLens-0.1.12.xpi) · [更新清单](updates.json)
 
-从 v0.1.0 或 v0.1.1 升级时，需手动覆盖安装一次 v0.1.11，无需卸载。之后在 Zotero 的“工具 → 插件”中保持“允许自动更新”开启，也可以通过齿轮菜单检查更新。
+从 v0.1.0 或 v0.1.1 升级时，需手动覆盖安装一次 v0.1.12，无需卸载。之后在 Zotero 的“工具 → 插件”中保持“允许自动更新”开启，也可以通过齿轮菜单检查更新。
 
 ## 为所选文献添加 PDF
 选中一个或多个文献条目，右键选择 **PaperLens · 为所选文献添加 PDF…**。跳过已有 PDF 和只读条目。下载和附加操作不调用 ChatGPT。

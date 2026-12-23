@@ -410,7 +410,7 @@ async function preferences(){
  const n={}
  const weights={'gpt-6-luna':1,'gpt-5.6-luna':2.35,'gpt-6-sol':20,'gpt-6.1-sol':20,'gpt-6.2-sol':20,'gpt-5.6-sol':58.82,'gpt-6.1-terra':10,'gpt-5.6-terra':23.53,'gpt-6-astra':100,'gpt-6.2-astra':80,'gpt-6.3-astra':80}
  const labels=r.models.map(id=>(id===r.model?'✓ ':'')+id+(id==='gpt-6-luna'?'（默认）':'')+' · '+(weights[id]===undefined?'暂无估算':'约 '+weights[id]+'×'))
- if(Services.prompt.select(win,'选择模型','相对消耗估算 · GPT-6 Luna = 1×。按同一篇论文的额外积分费率比较。',labels,n))r=await rpc('model',{model:r.models[n.value]})
+ if(Services.prompt.select(win,'选择模型','',labels,n))r=await rpc('model',{model:r.models[n.value]})
  break}
  case 2:Zotero.launchURL(usage);break
  case 3:if(win.confirm('清空所有本地译文？')){cancel();r=await rpc('clear')}break
