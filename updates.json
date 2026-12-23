@@ -1,0 +1,19 @@
+{
+  "addons": {
+    "paperlens@local.invalid": {
+      "updates": [
+        {
+          "version": "0.1.2",
+          "update_link": "https://github.com/FY-Han/PaperLens/releases/download/v0.1.2/PaperLens-0.1.2.xpi",
+          "update_hash": "sha256:a1d7d8993137880856196495c8e0984e043138a7d8e220efb94792176b48d69f",
+          "applications": {
+            "zotero": {
+              "strict_min_version": "10.0",
+              "strict_max_version": "10.*"
+            }
+          }
+        }
+      ]
+    }
+  }
+}
