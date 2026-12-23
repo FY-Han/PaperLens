@@ -29,3 +29,17 @@ function protect(data,op){
 }
 export const vault={id:'dpapi-current-user',isAvailable:()=>process.platform==='win32',encrypt:s=>protect(s,'Protect'),decrypt:b=>protect(b,'Unprotect').toString()}
 
+
+
+export function chunks(s){
+ const parts=[]
+ while(s.length>6000){
+  const head=s.slice(0,6000)
+  let n=Math.max(...['\n\n','. ','? ','! ','。'].map(x=>head.lastIndexOf(x)+1))
+  if(n<3000)n=head.lastIndexOf(' ')
+  if(n<2000)n=/[\uD800-\uDBFF]/.test(head.at(-1))?5999:6000
+  parts.push(s.slice(0,n).trim());s=s.slice(n).trimStart()
+ }
+ if(s)parts.push(s)
+ return parts
+}

@@ -89,10 +89,102 @@ function cancel(){
  if(c.sent&&child)child.stdin.write(JSON.stringify({op:'cancel',target:c.id})+'\n').catch(()=>{})
  c.show('已取消')
 }
+var mergeWin, mergeChrome, mergeState, fragments=[]
+function collecting(){return !!mergeWin&&!mergeWin.closed}
+function combinedText(rows){return rows.map(x=>x.text.trim()).filter(Boolean).join('\n\n')}
+function openMerge(part,owner=Zotero.getMainWindow()){
+ if(part&&current?.merge){mergeWin?.focus();mergeWin?.alert('请先取消当前合并翻译，再添加片段。');return}
+ if(current&&!current.merge)cancel()
+ const last=fragments.at(-1)
+ const repeated=part&&last&&last.text===part.text&&last.source===part.source
+ if(part&&!repeated)fragments.push(part)
+ if(collecting()){
+  mergeWin.focus()
+  if(part)mergeState?.refresh(repeated)
+  return
+ }
+ const win=mergeWin=owner.openDialog('chrome://paperlens/content/merge.xhtml','_blank','chrome,dialog=no,resizable,centerscreen,width=540,height=680,minimizable')
+ win.addEventListener('load',()=>{
+  const doc=win.document,$=id=>doc.getElementById(id)
+  const status=$('status'),answer=$('answer'),list=$('list')
+  let running=false,valid=true
+  const update=()=>{
+   const value=combinedText(fragments)
+   $('count').textContent=fragments.length+' 段 · '+value.length+' 字符'
+   $('go').disabled=running||!value||value.length>48000
+   $('stop').hidden=!running
+   $('copy').disabled=!answer.textContent
+   if(value.length>48000)status.textContent='超过 48,000 字符，请拆开翻译。'
+  }
+  function changed(){
+   if(current?.merge)cancel()
+   answer.textContent='';status.textContent='已编辑 · 尚未发送';update()
+  }
+  function render(){
+   list.replaceChildren()
+   fragments.forEach((row,i)=>{
+    const el=(tag,p)=>{const x=doc.createElementNS('http://www.w3.org/1999/xhtml',tag);p.appendChild(x);return x}
+    const card=el('article',list),nav=el('nav',card)
+    nav.textContent=(i+1)+'   ·   '+row.source
+    const act=(title,fn)=>{const b=el('button',nav);b.textContent=title;b.onclick=()=>{fn();changed();render()};return b}
+    const move=j=>{[fragments[i],fragments[j]]=[fragments[j],fragments[i]]}
+    const up=act('上移',()=>move(i-1));up.className='push';up.disabled=!i
+    act('下移',()=>move(i+1)).disabled=i===fragments.length-1
+    act('删除',()=>fragments.splice(i,1))
+    const field=el('textarea',card)
+    field.rows=3;field.spellcheck=false;field.value=row.text
+    field.setAttribute('aria-label','片段 '+(i+1))
+    field.oninput=()=>{row.text=field.value;changed()}
+   })
+   update()
+  }
+  mergeState={refresh(duplicate){
+   if(duplicate){status.textContent='上一段已经添加';return}
+   changed();render();list.scrollTop=list.scrollHeight
+  }}
+  $('add').onclick=()=>{fragments.push({text:'',source:'手动输入'});mergeState.refresh();list.lastElementChild.lastElementChild.focus()}
+  $('clear').onclick=()=>{if(fragments.length&&win.confirm('清空所有片段和窗口中的译文？')){fragments=[];changed();render()}}
+  $('copy').onclick=()=>{Components.classes['@mozilla.org/widget/clipboardhelper;1'].getService(Components.interfaces.nsIClipboardHelper).copyString(answer.textContent);status.textContent='译文已复制'}
+  $('stop').onclick=()=>{if(current?.merge)cancel()}
+  $('go').onclick=async()=>{
+   const text=combinedText(fragments)
+   if(!text||running)return
+   cancel()
+   const finish=msg=>{if(!valid)return;running=false;status.textContent=msg;update()}
+   const job=current={merge:true,id:++serial,show:finish}
+   running=true;answer.textContent='';status.textContent='正在检查套餐授权…';update()
+   try{
+    let s=await rpc('status')
+    if(current!==job)return
+    if(!s.ok||s.blocked)return finish(s.error||'请在工具 → 研读中检查登录、用量和模型。')
+    if(!s.confirmed){
+     if(!approveUsage())return finish('已取消')
+     s=await rpc('confirm')
+    }
+    if(!s.model)s=await rpc('refresh')
+    if(current!==job)return
+    if(!s.model||!s.confirmed)return finish(s.error||'请在研读设置中确认套餐权限及模型')
+    status.textContent='正在合并翻译 · '+s.model
+    job.sent=true
+    const r=await rpc('translate',{text,merge:true},d=>{if(current===job)answer.textContent+=d},job.id)
+    if(current!==job)return
+    if(r.text)answer.textContent=r.text
+    finish(r.error|| (r.cached?'本地缓存':'合并翻译完成'))
+   }finally{if(current===job)current=null}
+  }
+  render()
+  win.addEventListener('unload',()=>{
+   valid=false
+   if(mergeWin===win){if(current?.merge)cancel();mergeState=null;mergeWin=null}
+  },{once:true})
+ },{once:true})
+}
+
+
 function popup({doc,params,append,reader}){
  const text=params?.annotation?.text
  if(!text?.trim()||reader.type&&reader.type!=='pdf')return
- cancel()
+ if(!current?.merge)cancel()
  const box=doc.createElement('div')
  box.className='paperlens-panel'
  box.style.cssText='display:block;box-sizing:border-box;width:100%;min-width:0;max-width:100%;padding:5px 5px 3px;font:13px/1.55 system-ui;text-align:left;color:inherit;white-space:normal;overflow-wrap:anywhere'
@@ -213,6 +305,7 @@ function popup({doc,params,append,reader}){
 
  let output='',session
  function run(force=false,delay=0){
+ if(current?.merge){mergeWin?.focus();return}
  if(!session?.confirmed||!session.model)return
  if(current?.show===show&&!force)return
  cancel();original=false;cached=false;copied=false;positions[0]=0;result.scrollTop=0;output='';show('')
@@ -239,6 +332,12 @@ function popup({doc,params,append,reader}){
  const again=button('重译',()=>run(true))
  const settings=button('设置',async()=>{await preferences();await update('status',false)})
  const manage=button('管理用量',()=>Zotero.launchURL(usage))
+ const addPart=button('＋ 片段',()=>{
+  const a=params.annotation,index=a.position?.pageIndex
+  const page=a.pageLabel||(Number.isInteger(index)?index+1:'')
+  openMerge({text,source:page?'第 '+page+' 页':'PDF 选区'})
+ })
+ addPart.title='添加到独立合并翻译窗口'
  const resize=button('展开阅读',()=>{wide=!wide;paint()})
  icon(again,'again','重新翻译（消耗套餐用量）')
  function paint(){
@@ -276,7 +375,7 @@ function popup({doc,params,append,reader}){
  session=r
  const ready=r.ok&&r.confirmed&&r.model
  paint()
- if(auto&&ready&&!r.blocked&&Services.prefs.getBoolPref(prefix+'auto',false)&&/[a-z]/i.test(text))run(false,320)
+ if(!collecting()&&auto&&ready&&!r.blocked&&Services.prefs.getBoolPref(prefix+'auto',false)&&/[a-z]/i.test(text))run(false,320)
  }
  append(box)
  parent=box.closest('.selection-popup')
@@ -326,6 +425,7 @@ function onMainWindowLoad({window}){
  const item=doc.createXULElement('menuitem')
  item.id='paperlens-settings';item.setAttribute('label','研读 · PaperLens…')
  item.addEventListener('command',preferences);menu.appendChild(item);menus.add(item)
+ const entry=doc.createXULElement('menuitem');entry.setAttribute('label','PaperLens · 合并翻译…');entry.addEventListener('command',()=>openMerge(null,window));menu.appendChild(entry);menus.add(entry)
 }
 function onMainWindowUnload({window}){for(const m of menus)if(m.ownerDocument===window.document)menus.delete(m)}
 var pdfMenu, pdfBusy=false
@@ -484,12 +584,15 @@ function registerPDF(id){
 
 async function startup({id,rootURI}){
  root=rootURI
+ mergeChrome=Components.classes['@mozilla.org/addons/addon-manager-startup;1'].getService(Components.interfaces.amIAddonManagerStartup).registerChrome(Services.io.newURI(root+'manifest.json'),[['content','paperlens',root]])
  await Zotero.initializationPromise
  Zotero.Reader.registerEventListener(type,popup,id)
  registerPDF(id)
  for(const window of Zotero.getMainWindows())onMainWindowLoad({window})
 }
 async function shutdown(){
+ if(collecting())mergeWin.close()
+ mergeChrome?.destruct()
  if(pdfMenu)Zotero.MenuManager.unregisterMenu(pdfMenu)
  stopped=true;cancel();Zotero.Reader.unregisterEventListener(type,popup)
  for(const m of menus)m.remove()

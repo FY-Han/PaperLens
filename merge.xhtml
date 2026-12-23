@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="zh-CN">
+<head><title>合并翻译 · PaperLens</title>
+<style>
+:root{color-scheme:light dark;--ink:light-dark(#182c31,#e3efed);--muted:light-dark(#576d72,#acbfbe);--edge:light-dark(#d7e1e0,#424e51);--card:light-dark(white,#242b2f);--accent:light-dark(#126e61,#7ad8c5)}
+*{box-sizing:border-box}body{margin:0;height:100vh;display:flex;flex-direction:column;padding:16px;gap:11px;font:14px/1.6 system-ui;color:var(--ink);background:light-dark(#f3f7f6,#191e21)}
+header,footer,nav{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+strong{font-size:16px}small,#status{color:var(--muted);font-size:12px}
+.push{margin-left:auto}button{background:var(--card);color:inherit;border:1px solid var(--edge);font:inherit;padding:4px 10px;border-radius:7px;cursor:pointer}
+button:hover{border-color:var(--accent);color:var(--accent)}button:disabled{opacity:.4;cursor:default}
+#go{background:#13695c;color:white;padding:7px 18px;border:none;font-weight:600}
+section{flex:1.25;overflow:auto;min-height:60px}article,#answer{background:var(--card);border:1px solid var(--edge);border-radius:10px;padding:10px 12px;margin-bottom:8px}
+nav{color:var(--accent);font-weight:600;font-size:12px}
+nav button{font-size:13px;padding:2px 8px;color:var(--muted);font-weight:400}
+textarea{display:block;background:transparent;color:inherit;font:14px/1.55 system-ui;width:100%;min-height:64px;resize:vertical;border:0;margin-top:6px}
+#answer{flex:1;overflow:auto;min-height:50px;white-space:pre-wrap;overflow-wrap:anywhere;font:15px/1.8 system-ui;margin:0}
+#answer:empty:before{content:"译文将在这里显示";color:var(--muted)}
+#status{min-height:20px;overflow-wrap:anywhere}#hint{margin:0;color:var(--muted);font-size:13px}
+</style></head>
+<body>
+<header><strong>合并翻译</strong><small id="count"></small><button class="push" id="add">＋ 粘贴片段</button><button id="clear">清空</button></header>
+<p id="hint">划词后点「＋ 片段」，可跨页添加。此窗口打开时暂停自动翻译。</p>
+<section id="list"></section>
+<footer><strong>译文</strong><button class="push" id="copy">复制译文</button><button id="stop">取消</button><button id="go">合并翻译</button></footer>
+<div id="answer" tabindex="0"></div>
+<div id="status" role="status">只在点击合并翻译后发送所选片段。</div>
+</body></html>

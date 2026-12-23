@@ -79,3 +79,16 @@ test('download list excludes pre-existing files',()=>{
  vm.runInContext(readFileSync('bootstrap.js','utf8'),c)
  assert.deepEqual(c.newFiles(new Set(['old.pdf']),['old.pdf','new.pdf']),['new.pdf'])
 })
+
+import {chunks} from './core.mjs'
+test('merge long selections without losing text or breaking emoji',()=>{
+ const text='a'.repeat(5999)+'📚'+'b'.repeat(7000)
+ assert.equal(chunks(text).join(''),text)
+ assert(chunks(text).every(x=>x.length<=6000&&!/[\uD800-\uDBFF]$/.test(x)))
+})
+test('merge edited fragments in order and omit blanks',()=>{
+ const ctx=vm.createContext({URL})
+ vm.runInContext(readFileSync('bootstrap.js','utf8'),ctx)
+ assert.equal(ctx.combinedText([{text:' A '},{text:' '},{text:' B'}]),'A\n\nB')
+})
+

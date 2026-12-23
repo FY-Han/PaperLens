@@ -15,7 +15,7 @@ for(const pkg of ['jose','openai','proper-lockfile','retry','signal-exit','grace
  notices+='\n\n'+pkg+'\n'+read(base+readdirSync(base).find(f=>/^license/i.test(f)))
 }
 write(out+'THIRD_PARTY_NOTICES.txt',notices)
-const files={'node.exe':read('node_modules/node-win-x64/bin/node.exe'),'runtime.mjs':read('runtime.mjs'),'manifest.json':read('manifest.json'),'NOTICE.txt':Buffer.from(notices)}
+const files={'merge.xhtml':read('merge.xhtml'),'node.exe':read('node_modules/node-win-x64/bin/node.exe'),'runtime.mjs':read('runtime.mjs'),'manifest.json':read('manifest.json'),'NOTICE.txt':Buffer.from(notices)}
 let js=read('bootstrap.js','utf8')
 for(const name of ['node.exe','runtime.mjs'])js=js.replace('@'+name+'@',createHash('sha256').update(files[name]).digest('hex'))
 files['bootstrap.js']=Buffer.from(js)
@@ -33,7 +33,7 @@ if(process.argv.includes('--publish-manifest'))write('updates.json',feed)
 console.log('Verified XPI',xpi.length)
 if(process.argv.includes('--source')){
 const src={'updates.json':Buffer.from(feed)}
-for(const f of ['bootstrap.js','manifest.json','helper.mjs','core.mjs','build.mjs','test.mjs','package.json','package-lock.json','NODE-LICENSE.txt','build.ps1'])src[f]=read(f)
+for(const f of ['bootstrap.js','merge.xhtml','manifest.json','helper.mjs','core.mjs','build.mjs','test.mjs','package.json','package-lock.json','NODE-LICENSE.txt','build.ps1'])src[f]=read(f)
 for(const f of ['README.md','安装与验收.md','架构.md'])src[f]=read(f)
 src['THIRD_PARTY_NOTICES.txt']=read(out+'THIRD_PARTY_NOTICES.txt')
 write(out+'PaperLens-source.zip',zipSync(src))
