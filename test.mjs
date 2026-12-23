@@ -29,7 +29,7 @@ test('official DevKit OAuth request and cancellation without opening a browser',
  try{
  p.stdin.write('{"op":"login","id":2}\n')
  const event=JSON.parse((await lines.next()).value)
- assert.ok(event.browser,event.error)
+ assert.ok(event.browser,event.error);assert.equal(event.id,2)
  const url=new URL(event.browser),q=url.searchParams
  assert.equal(url.origin,'https://auth.openai.com')
  assert.equal(q.get('code_challenge_method'),'S256')
@@ -39,4 +39,29 @@ test('official DevKit OAuth request and cancellation without opening a browser',
  p.stdin.write('{"op":"cancelLogin"}\n')
  assert(JSON.parse((await lines.next()).value).error)
  }finally{p.stdin.end();await new Promise(r=>p.exitCode===null?p.once('exit',r):r());rmSync(dir,{recursive:true})}
+})
+import vm from 'node:vm'
+import {readFileSync} from 'node:fs'
+function authHarness(){
+ const copied=[],opened=[],tips=[],cancel=[]
+ const ctx=vm.createContext({URL,Zotero:{launchURL:u=>opened.push(u)},Components:{classes:{'@mozilla.org/widget/clipboardhelper;1':{getService:()=>({copyString:s=>copied.push(s)})}},interfaces:{}}})
+ vm.runInContext(readFileSync('bootstrap.js','utf8'),ctx)
+ const p={stdin:{write:async s=>cancel.push(s)}}
+ return {copied,opened,tips,cancel,run(op,browser,id=1){
+ ctx.waiting.set(1,{op,delta:t=>tips.push(t),resolve:()=>{}})
+ ctx.routeLogin({id,browser},p)
+ }}
+}
+test('clipboard route stays local and default route launches browser',()=>{
+ const h=authHarness(),url='https://auth.openai.com/api/accounts/authorize?code_challenge=test'
+ h.run('copyLogin',url)
+ assert.deepEqual(h.copied,[url]);assert.equal(h.opened.length,0)
+ assert.equal(h.tips.length,1);assert(!h.tips[0].includes(url))
+ h.run('login',url);assert.deepEqual(h.opened,[url]);assert.equal(h.copied.length,1)
+})
+test('reject untrusted or stale authorization links',()=>{
+ const h=authHarness()
+ h.run('copyLogin','https://example.com/?code_challenge=test')
+ h.run('copyLogin','https://auth.openai.com/?code_challenge=test',99)
+ assert.equal(h.cancel.length,1);assert.equal(h.copied.length+h.opened.length,0)
 })

@@ -35,6 +35,25 @@ async function launch(){
  pump(p)
  return p
 }
+function routeLogin(msg,p){
+ const h=waiting.get(msg.id)
+ if(!h||!['login','copyLogin'].includes(h.op))return
+ try{
+  const url=new URL(msg.browser)
+  if(url.origin!=='https://auth.openai.com'||url.username||url.password||!url.searchParams.has('code_challenge'))throw Error()
+  if(h.op==='login')Zotero.launchURL(url.href)
+  else{
+   Components.classes['@mozilla.org/widget/clipboardhelper;1'].getService(Components.interfaces.nsIClipboardHelper).copyString(url.href)
+   const tip='授权链接已复制。请保持 Zotero 运行，在本机目标浏览器地址栏粘贴并登录。请勿分享此链接。'
+   if(h.delta)h.delta(tip)
+   else Zotero.getMainWindow().alert(tip)
+  }
+ }catch{
+  waiting.delete(msg.id)
+  h.resolve({error:'无法打开或复制授权链接，请重试。'})
+  p.stdin.write('{"op":"cancelLogin"}\n').catch(()=>{})
+ }
+}
 async function pump(p){
  let buffer=''
  try{
@@ -46,7 +65,7 @@ async function pump(p){
  for(const line of parts){
  const msg=JSON.parse(line)
  if(msg.browser){
- if(new URL(msg.browser).origin==='https://auth.openai.com')Zotero.launchURL(msg.browser)
+ routeLogin(msg,p)
  continue
  }
  const handler=waiting.get(msg.id)
@@ -60,8 +79,8 @@ async function pump(p){
 async function rpc(op,params={},delta,id=++serial){
  try{
  const p=child||await(starting??=launch().finally(()=>starting=null))
- const result=new Promise(resolve=>waiting.set(id,{resolve,delta}))
- await p.stdin.write(JSON.stringify({op,id,...params})+'\n')
+ const result=new Promise(resolve=>waiting.set(id,{resolve,delta,op}))
+ await p.stdin.write(JSON.stringify(op==='copyLogin'?{op:'login',copy:true,id}:{op,id,...params})+'\n')
  return await result
  }catch{waiting.delete(id);return {error:'无法启动本地服务，请检查安装及 Windows 安全设置'}}
 }
@@ -115,16 +134,17 @@ function popup({doc,params,append,reader}){
  show('请在系统浏览器中登录并允许使用 ChatGPT 套餐。完成后可重新划词。')
  await update('login',false)
  },true)
+ const copyLogin=button('复制授权链接',()=>{show('正在生成授权链接…');update('copyLogin',false)})
  const manage=button('管理用量',()=>Zotero.launchURL(usage))
  const confirm=button('确认积分设置',()=>{
  if(Zotero.getMainWindow().confirm('请先在 ChatGPT 设置 → 用量中关闭允许应用使用积分，并关闭自动充值。插件无法核验这两个设置。\n确认已关闭或账户没有这些功能？确认后仅将所选文字发送到 OpenAI 云端。'))update('confirm',false)
  })
  const resume=button('恢复',()=>{if(Zotero.getMainWindow().confirm('已核实套餐额度恢复且应用仍禁止使用积分？'))update('resume',false)})
  const settings=button('设置',()=>preferences())
- const controls=[translate,stop,copy,again,login,manage,confirm,resume,settings]
+ const controls=[translate,stop,copy,again,login,copyLogin,manage,confirm,resume,settings]
  for(const b of controls)b.style.display='none'
  async function update(op,auto){
- let r=await rpc(op)
+ let r=await rpc(op,{},op==='copyLogin'?show:undefined)
  if(r.error){show(r.error);r=await rpc('status')}
  else if(op!=='status')show('')
  if(!box.isConnected)return
@@ -132,7 +152,7 @@ function popup({doc,params,append,reader}){
  const ready=r.ok&&r.confirmed&&r.model
  label.textContent=r.error|| (r.blocked?'用量受限 · 已暂停':r.ok?'Using ChatGPT plan · '+(r.model||'请在设置中刷新模型'):'研读 · 云端翻译需授权使用 ChatGPT 套餐')
  for(const b of controls)b.style.display='none'
- for(const b of [manage,settings,...(ready?[translate,stop,copy,again]:[]),...(!r.ok?[login]:[]),...(r.ok&&!r.confirmed?[confirm]:[]),...(r.blocked?[resume]:[])])b.style.display='inline-block'
+ for(const b of [manage,settings,...(ready?[translate,stop,copy,again]:[]),...(!r.ok?[login,copyLogin]:[]),...(r.ok&&!r.confirmed?[confirm]:[]),...(r.blocked?[resume]:[])])b.style.display='inline-block'
  if(auto&&ready&&!r.blocked&&Services.prefs.getBoolPref(prefix+'auto',false)&&/[a-z]/i.test(text))run(false,320)
  }
  append(box)
@@ -145,7 +165,7 @@ async function preferences(){
  const win=Zotero.getMainWindow()
  const s=await rpc('status')
  const auto=Services.prefs.getBoolPref(prefix+'auto',false)
- const options=[auto?'关闭自动翻译':'开启自动翻译（每次划词发送至云端）','刷新并选择模型','管理 ChatGPT 用量','清空本地译文缓存','Continue with ChatGPT','退出登录','取消登录']
+ const options=[auto?'关闭自动翻译':'开启自动翻译（每次划词发送至云端）','刷新并选择模型','管理 ChatGPT 用量','清空本地译文缓存','Continue with ChatGPT','退出登录','取消登录','复制授权链接']
  const choice={}
  if(!Services.prompt.select(win,'研读 · PaperLens',s.error||(s.ok?'套餐已授权 · '+(s.model||'待刷新'):'尚未授权套餐')+(s.blocked?' · 已暂停':''),options,choice))return
  let r
@@ -161,6 +181,7 @@ async function preferences(){
  case 3:if(win.confirm('清空所有本地译文？')){cancel();r=await rpc('clear')}break
  case 4:r=await rpc('login');break
  case 5:cancel();Services.prefs.setBoolPref(prefix+'auto',false);r=await rpc('logout');break
+ case 7:r=await rpc('copyLogin');break
  case 6:if(child)await child.stdin.write('{"op":"cancelLogin"}\n');break
  }
  if(r?.error)win.alert(r.error)

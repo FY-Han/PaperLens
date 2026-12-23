@@ -7,8 +7,9 @@ const dir=process.argv[2]
 mkdirSync(dir,{recursive:true})
 const db=database(join(dir,'translations.sqlite'))
 const send=x=>process.stdout.write(JSON.stringify(x)+'\n')
+let loginId
 const ai=createChatGPT({appId:'paperlens-reader',appName:'PaperLens',redirectPort:0,storageDir:join(dir,'account'),credentialEncryption:vault,
- openBrowser(url){if(new URL(url).origin!=='https://auth.openai.com')throw Error();send({browser:url})}})
+ openBrowser(url){if(new URL(url).origin!=='https://auth.openai.com')throw Error();send({browser:url,id:loginId})}})
 let models=[], active, accountBusy=false
 const locked=()=>db.flag('blocked')==='yes'
 async function status(refresh=false){
@@ -32,7 +33,13 @@ async function dispatch(m){
   try{
    if(op==='login'||op==='logout'){
     db.mark('consent','');models=[]
-    if(op==='login')await ai.signIn({reconsent:true})
+    if(op==='login'){
+     loginId=id
+     try{
+      const s=await ai.getSession()
+      await ai.signIn({reconsent:true,newProfile:m.copy===true&&!!s.profileId&&s.status==='disconnected'})
+     }finally{loginId=undefined}
+    }
     else await ai.disconnect()
    }
    if(op==='resume')db.mark('blocked','no')
