@@ -140,6 +140,53 @@ function popup({doc,params,append,reader}){
  }
  const targetTab=button('译文',()=>switchView(false),false,tabs)
  const sourceTab=button('原文',()=>switchView(true),false,tabs)
+ let anchor=null,drag=null
+ const grip=el('button',head,'display:inline-flex;align-items:center;justify-content:center;width:24px;min-width:24px;height:30px;cursor:grab;touch-action:none;user-select:none;background:transparent;color:inherit;opacity:.65;padding:0;border:0;border-radius:5px')
+ head.insertBefore(grip,tabs)
+ grip.className='paperlens-grip'
+ grip.type='button'
+ grip.title='拖动窗口 · 双击回到选区'
+ grip.setAttribute('aria-label','移动翻译框，方向键移动，回车复位')
+ el('span',grip,'pointer-events:none;width:12px;height:18px;background:radial-gradient(circle,currentColor 1.35px,transparent 1.5px) 0 0/6px 6px')
+ grip.addEventListener('mouseenter',()=>grip.style.background='#8882')
+ grip.addEventListener('mouseleave',()=>grip.style.background='transparent')
+ function resetPosition(){anchor=null;layout()}
+ function moveTo(left,top){
+  const v=parent.parentElement.getBoundingClientRect()
+  anchor={x:left-v.left,y:top-v.top}
+  layout()
+ }
+ grip.addEventListener('pointerdown',e=>{
+  if(e.button!==0||drag||!parent)return
+  e.preventDefault();e.stopPropagation()
+  const r=parent.getBoundingClientRect()
+  drag={id:e.pointerId,x:e.clientX-r.left,y:e.clientY-r.top}
+  grip.style.cursor='grabbing'
+  try{grip.setPointerCapture(e.pointerId)}catch{}
+ })
+ grip.addEventListener('pointermove',e=>{
+  if(drag?.id!==e.pointerId)return
+  e.preventDefault();e.stopPropagation()
+  moveTo(e.clientX-drag.x,e.clientY-drag.y)
+ })
+ for(const name of ['pointerup','pointercancel','lostpointercapture']){
+  grip.addEventListener(name,e=>{
+   if(drag?.id!==e.pointerId)return
+   e.stopPropagation();drag=null;grip.style.cursor='grab'
+   if(grip.hasPointerCapture(e.pointerId))grip.releasePointerCapture(e.pointerId)
+  })
+ }
+ grip.addEventListener('click',e=>e.stopPropagation())
+ grip.addEventListener('dblclick',e=>{e.preventDefault();e.stopPropagation();resetPosition()})
+ grip.addEventListener('keydown',e=>{
+  const dir={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key]
+  if(!dir&&e.key!=='Enter'&&e.key!==' ')return
+  e.preventDefault();e.stopPropagation()
+  if(!dir)return resetPosition()
+  const r=parent.getBoundingClientRect(),step=e.shiftKey?32:8
+  moveTo(r.left+dir[0]*step,r.top+dir[1]*step)
+ })
+
  function layout(){
   if(frame||!parent)return
   frame=setTimeout(()=>{
@@ -156,8 +203,8 @@ function popup({doc,params,append,reader}){
    foot.textContent=bottom?'已读至末尾':('向下滚动 · '+Math.min(99,Math.round(100*(result.scrollTop+result.clientHeight)/Math.max(1,result.scrollHeight)))+'%')
    parent.style.translate='none'
    const rect=parent.getBoundingClientRect()
-   const x=Math.max(view.left+8,Math.min(rect.left,view.right-rect.width-8))-rect.left
-   const y=Math.max(view.top+8,Math.min(rect.top,view.bottom-rect.height-8))-rect.top
+   const x=Math.max(view.left+8,Math.min(anchor?view.left+anchor.x:rect.left,view.right-rect.width-8))-rect.left
+   const y=Math.max(view.top+8,Math.min(anchor?view.top+anchor.y:rect.top,view.bottom-rect.height-8))-rect.top
    parent.style.translate=Math.round(x)+'px '+Math.round(y)+'px'
   },16)
  }
