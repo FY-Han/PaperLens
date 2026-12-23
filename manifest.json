@@ -1,0 +1,15 @@
+{
+  "manifest_version": 2,
+  "name": "研读 · PaperLens",
+  "version": "0.1.0",
+  "author": "PaperLens",
+  "description": "使用 ChatGPT 订阅在 PDF 选区中翻译学术文本（Windows x64）",
+  "applications": {
+    "zotero": {
+      "id": "paperlens@local.invalid",
+      "strict_min_version": "10.0",
+      "strict_max_version": "10.*",
+      "update_url": "https://paperlens.invalid/updates.json"
+    }
+  }
+}

@@ -1,0 +1,31 @@
+import {buildSync} from 'esbuild'
+import {zipSync,unzipSync} from 'fflate'
+import {readFileSync as read,writeFileSync as write,readdirSync,mkdirSync} from 'node:fs'
+import {createHash} from 'node:crypto'
+import {execFileSync} from 'node:child_process'
+const rev='0a36fefeb913055c8c7a1a29b63d82b96b2e841a'
+if(execFileSync('git',['-C','kit','rev-parse','HEAD'],{encoding:'utf8'}).trim()!==rev)throw Error('Wrong devkit revision')
+buildSync({entryPoints:['helper.mjs'],bundle:true,platform:'node',target:'node24',format:'esm',banner:{js:"import {createRequire} from 'node:module'; const require=createRequire(import.meta.url);"},outfile:'runtime.mjs'})
+const out='../outputs/'
+mkdirSync(out,{recursive:true})
+let notices='PaperLens 0.1.0 | Windows x64 | Personal noncommercial development only\nOpenAI Sign in with ChatGPT DevKit '+rev+' (bundled, no source changes)\nhttps://github.com/openai/sign-in-with-chatgpt-devkit\n'+read('kit/LICENSE')+'\n'+read('kit/THIRD_PARTY_NOTICES.md')+'\nNode.js 24.24.0\n'+read('NODE-LICENSE.txt')
+for(const pkg of ['jose','openai','proper-lockfile','retry','signal-exit','graceful-fs','esbuild','fflate']){
+ const base='node_modules/'+pkg+'/'
+ notices+='\n\n'+pkg+'\n'+read(base+readdirSync(base).find(f=>/^license/i.test(f)))
+}
+write(out+'THIRD_PARTY_NOTICES.txt',notices)
+const files={'node.exe':read('node_modules/node-win-x64/bin/node.exe'),'runtime.mjs':read('runtime.mjs'),'manifest.json':read('manifest.json'),'NOTICE.txt':Buffer.from(notices)}
+let js=read('bootstrap.js','utf8')
+for(const name of ['node.exe','runtime.mjs'])js=js.replace('@'+name+'@',createHash('sha256').update(files[name]).digest('hex'))
+files['bootstrap.js']=Buffer.from(js)
+const xpi=zipSync(files,{level:6})
+for(const [k,v] of Object.entries(unzipSync(xpi)))if(!files[k].equals(v))throw Error(k)
+write(out+'PaperLens-0.1.0.xpi',xpi)
+console.log('Verified XPI',xpi.length)
+if(process.argv.includes('--source')){
+const src={}
+for(const f of ['bootstrap.js','manifest.json','helper.mjs','core.mjs','build.mjs','test.mjs','package.json','package-lock.json','NODE-LICENSE.txt','build.ps1'])src[f]=read(f)
+for(const f of readdirSync(out).filter(x=>/\.(md|txt)$/.test(x)))src[f]=read(out+f)
+write(out+'PaperLens-source.zip',zipSync(src))
+}
+
