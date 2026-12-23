@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "研读 · PaperLens",
-  "version": "0.1.6",
+  "version": "0.1.7",
   "author": "FY-Han",
   "description": "使用 ChatGPT 订阅在 PDF 选区中翻译学术文本（Windows x64）",
   "applications": {

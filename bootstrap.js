@@ -95,25 +95,80 @@ function popup({doc,params,append,reader}){
  cancel()
  const box=doc.createElement('div')
  box.className='paperlens-panel'
- box.style.cssText='display:block;box-sizing:border-box;width:100%;min-width:0;max-width:100%;overflow-wrap:anywhere;padding:6px 2px;font:13px/1.55 system-ui;text-align:left;color:inherit;white-space:normal;'
- function el(tag,value,style=''){
- const a=doc.createElement(tag);a.textContent=value;a.style.cssText=style;box.appendChild(a);return a
+ box.style.cssText='display:block;box-sizing:border-box;width:100%;min-width:0;max-width:100%;padding:5px 5px 3px;font:13px/1.55 system-ui;text-align:left;color:inherit;white-space:normal;overflow-wrap:anywhere'
+ function el(tag,target,css){
+  const a=doc.createElement(tag);a.style.cssText=css;target.appendChild(a);return a
  }
- const label=el('div','正在连接…','font-size:11px;opacity:.75;white-space:normal;overflow-wrap:anywhere')
- const result=el('div','','white-space:pre-wrap;overflow:auto;overflow-wrap:anywhere;max-height:min(175px,30vh);word-break:break-word;user-select:text;cursor:text')
- const show=s=>{result.textContent=s;paint()}
- const bar=el('div','','display:flex;flex-wrap:wrap;align-items:center;gap:4px;width:100%;margin-top:4px')
- function button(title,fn,primary=false){
- const b=el('button',title,'display:inline-block;width:auto;height:auto;box-sizing:border-box;max-width:100%;min-width:0;white-space:normal;padding:4px 6px;margin:0;border:0;border-radius:5px;cursor:pointer;font:12px system-ui;'+(primary?'background:#18665c;color:white':'background:#8882;color:inherit'))
- bar.appendChild(b)
- b.addEventListener('click',e=>{if(e.isTrusted){e.stopPropagation();fn()}})
- return b
+ const head=el('div',box,'display:flex;align-items:center;gap:4px;flex-wrap:wrap;min-width:0')
+ const tabs=el('div',head,'display:flex;gap:2px;padding:2px;background:color-mix(in srgb,currentColor 7%,transparent);border-radius:8px')
+ const label=el('span',head,'font-size:11px;opacity:.75;flex:1;min-width:0;text-align:center')
+ label.setAttribute('role','status')
+ const bar=el('div',head,'display:flex;gap:2px;align-items:center;flex-wrap:wrap;margin-inline-start:auto')
+ const result=el('div',box,'box-sizing:border-box;white-space:pre-wrap;overflow:auto;overflow-wrap:anywhere;line-break:strict;overscroll-behavior:contain;scrollbar-width:thin;user-select:text;cursor:text;font:15px/26px "Segoe UI","Microsoft YaHei UI",system-ui;letter-spacing:.01em;padding-inline:2px 6px;margin-top:10px;tab-size:2')
+ result.tabIndex=0
+ result.addEventListener('wheel',e=>e.stopPropagation())
+ const foot=el('div',box,'font-size:11px;line-height:18px;opacity:.69;text-align:center;margin-top:6px')
+ const paths={
+  copy:'M9 9h11v12H9z M15 6V3H4v12h2',
+  again:'M20 10a8 8 0 1 0-.7 6 M20 4v6h-6',
+  expand:'M9 4H4v5 M15 4h5v5 M4 15v5h5 M15 20h5v-5',
+  shrink:'M4 9h5V4 M20 9h-5V4 M9 20v-5H4 M15 20v-5h5',
+  done:'M4 12l5 5L20 6'
  }
+ function icon(b,key,title){
+  b.replaceChildren();b.title=title;b.setAttribute('aria-label',title)
+  const svg=doc.createElementNS('http://www.w3.org/2000/svg','svg')
+  const path=doc.createElementNS(svg.namespaceURI,'path')
+  svg.setAttribute('viewBox','0 0 24 24')
+  svg.style.cssText='height:17px;width:17px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;pointer-events:none'
+  path.setAttribute('d',paths[key]);svg.appendChild(path);b.appendChild(svg)
+ }
+ function button(title,fn,primary=false,target=bar){
+  const b=el('button',target,'display:inline-flex;align-items:center;justify-content:center;width:auto;height:28px;box-sizing:border-box;min-width:28px;padding:0 7px;margin:0;border:0;border-radius:6px;cursor:pointer;white-space:nowrap;font:500 12px system-ui;'+(primary?'background:#14695e;color:white':'background:transparent;color:inherit'))
+  b.textContent=title;b.title=title
+  b.addEventListener('mouseenter',()=>{b.style.boxShadow='inset 0 0 0 24px #8882'})
+  b.addEventListener('mouseleave',()=>{b.style.boxShadow='none'})
+  b.addEventListener('click',e=>{if(e.isTrusted){e.stopPropagation();fn()}})
+  return b
+ }
+ let original=false,wide=false,message='',copied=false,cached=false,resetCopy,frame,parent
+ const positions=[0,0]
+ function switchView(value){
+  if(original===value)return
+  positions[+original]=result.scrollTop;original=value;copied=false;paint()
+  result.scrollTop=positions[+original];layout()
+ }
+ const targetTab=button('译文',()=>switchView(false),false,tabs)
+ const sourceTab=button('原文',()=>switchView(true),false,tabs)
+ function layout(){
+  if(frame||!parent)return
+  frame=setTimeout(()=>{
+   frame=null
+   if(!box.isConnected||!parent.parentElement)return
+   const view=parent.parentElement.getBoundingClientRect()
+   const w=Math.max(160,Math.min(view.width-24,wide?680:text.length>220?464:text.length>55?392:324))
+   parent.style.width=w+'px'
+   const lines=Math.max(2,Math.min(wide?24:12,Math.floor((view.height-234)/26)))
+   result.style.maxHeight=lines*26+'px'
+   const scroll=result.scrollHeight>result.clientHeight+1
+   foot.style.display=scroll?'block':'none'
+   const bottom=result.scrollTop+result.clientHeight>=result.scrollHeight-2
+   foot.textContent=bottom?'已读至末尾':('向下滚动 · '+Math.min(99,Math.round(100*(result.scrollTop+result.clientHeight)/Math.max(1,result.scrollHeight)))+'%')
+   parent.style.translate='none'
+   const rect=parent.getBoundingClientRect()
+   const x=Math.max(view.left+8,Math.min(rect.left,view.right-rect.width-8))-rect.left
+   const y=Math.max(view.top+8,Math.min(rect.top,view.bottom-rect.height-8))-rect.top
+   parent.style.translate=Math.round(x)+'px '+Math.round(y)+'px'
+  },16)
+ }
+ result.addEventListener('scroll',layout)
+ const show=s=>{message=s;paint()}
+
  let output='',session
  function run(force=false,delay=0){
  if(!session?.confirmed||!session.model)return
  if(current?.show===show&&!force)return
- cancel();output='';show('翻译中…')
+ cancel();original=false;cached=false;copied=false;positions[0]=0;result.scrollTop=0;output='';show('')
  const job=current={id:++serial,show};paint()
  job.timer=setTimeout(async()=>{
  if(current!==job||!box.isConnected){if(current===job)cancel();return}
@@ -122,8 +177,7 @@ function popup({doc,params,append,reader}){
  if(current!==job)return
  current=null
  output=r.text||''
- show(r.error||output)
- if(r.cached)label.textContent='本地缓存'
+ cached=!!r.cached;show(r.error||output)
  if(r.blocked||r.error)await update('status',false)
  },delay)
  }
@@ -134,17 +188,36 @@ function popup({doc,params,append,reader}){
  if(session?.confirmed&&session.model)run()
  },true)
  const stop=button('取消',cancel)
- const copy=button('复制',()=>{if(output)Components.classes['@mozilla.org/widget/clipboardhelper;1'].getService(Components.interfaces.nsIClipboardHelper).copyString(output)})
+ const copy=button('复制',()=>{const value=original?text:output;if(!value)return;Components.classes['@mozilla.org/widget/clipboardhelper;1'].getService(Components.interfaces.nsIClipboardHelper).copyString(value);copied=true;paint();clearTimeout(resetCopy);resetCopy=setTimeout(()=>{copied=false;if(box.isConnected)paint()},1400)})
  const again=button('重译',()=>run(true))
  const settings=button('设置',async()=>{await preferences();await update('status',false)})
  const manage=button('管理用量',()=>Zotero.launchURL(usage))
+ const resize=button('展开阅读',()=>{wide=!wide;paint()})
+ icon(again,'again','重新翻译（消耗套餐用量）')
  function paint(){
   const busy=current?.show===show
   const s=session||{}
-  label.textContent=s.blocked?'用量受限 · 已暂停':s.ok?'':s.error||'请在设置中复制授权链接登录'
+  const value=original?text:message
+  if(result.textContent!==value){
+   const pos=result.scrollTop
+   result.textContent=value;result.scrollTop=pos
+  }
+  result.style.display=value?'block':'none'
+  for(const [b,on] of [[targetTab,!original],[sourceTab,original]]){
+   b.setAttribute('aria-pressed',String(on))
+   b.style.background=on?'#14695e':'transparent'
+   b.style.color=on?'white':'inherit'
+  }
+  label.textContent=copied?'已复制':s.blocked?'用量受限':busy?'翻译中':!session?'连接中':!s.ok?'请先登录':cached&&!original?'本地缓存':''
   label.title=s.model||''
-  const visible=busy?[stop]:s.blocked?[manage,settings]:!s.ok?[translate,settings]:output?[copy,again]:[translate,...(!s.model?[settings]:[])]
-  for(const b of [translate,stop,copy,again,manage,settings])b.style.display=visible.includes(b)?'inline-block':'none'
+  result.setAttribute('aria-label',original?'英文原文':'中文译文')
+  icon(copy,copied?'done':'copy',original?'复制原文':'复制译文')
+  icon(resize,wide?'shrink':'expand',wide?'收起':'展开阅读')
+  const visible=busy?[stop]:s.blocked?[manage,settings]:!s.ok?[settings]:output?[again]:[translate,...(!s.model?[settings]:[])]
+  if(original||output&&!busy)visible.push(copy)
+  if(value||wide)visible.push(resize)
+  for(const b of [translate,stop,copy,again,manage,settings,resize])b.style.display=visible.includes(b)?'inline-flex':'none'
+  layout()
  }
  paint()
 
@@ -159,10 +232,12 @@ function popup({doc,params,append,reader}){
  if(auto&&ready&&!r.blocked&&Services.prefs.getBoolPref(prefix+'auto',false)&&/[a-z]/i.test(text))run(false,320)
  }
  append(box)
- const parent=box.closest('.selection-popup')
- if(parent){parent.style.maxWidth='min(360px,85vw)';parent.style.width='min(320px,80vw)';parent.style.boxSizing='border-box'}
+ parent=box.closest('.selection-popup')
+ if(parent){parent.style.maxWidth='96vw';parent.style.width='min(392px,90vw)';parent.style.boxSizing='border-box';parent.style.borderRadius='12px';layout()}
  for(let a=box.parentElement;a&&parent&&a!==parent;a=a.parentElement){a.style.minWidth='0';a.style.maxWidth='100%';a.style.boxSizing='border-box'}
+ let lastSize=''
  const watch=setInterval(()=>{
+  if(box.isConnected&&parent){const size=parent.parentElement?.clientWidth+'x'+parent.parentElement?.clientHeight;if(size!==lastSize){lastSize=size;layout()}}
   if(stopped||!box.isConnected){clearInterval(watch);if(current?.show===show)cancel()}
  },250)
  update('status',true).then(()=>{if(session?.ok&&!session.model&&!session.blocked)return update('refresh',true)}).catch(()=>show('读取账户失败，请重新划词'))
