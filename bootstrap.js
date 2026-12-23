@@ -156,14 +156,10 @@ function openMerge(part,owner=Zotero.getMainWindow()){
    try{
     let s=await rpc('status')
     if(current!==job)return
-    if(!s.ok||s.blocked)return finish(s.error||'请在工具 → 研读中检查登录、用量和模型。')
-    if(!s.confirmed){
-     if(!approveUsage())return finish('已取消')
-     s=await rpc('confirm')
-    }
+    if(!s.ok||s.blocked)return finish(s.error||'请在工具 → PaperLens → 划词翻译中检查登录、用量和模型。')
     if(!s.model)s=await rpc('refresh')
     if(current!==job)return
-    if(!s.model||!s.confirmed)return finish(s.error||'请在研读设置中确认套餐权限及模型')
+    if(!s.model)return finish(s.error||'请在研读设置中确认套餐权限及模型')
     status.textContent='正在合并翻译 · '+s.model
     job.sent=true
     const r=await rpc('translate',{text,merge:true},d=>{if(current===job)answer.textContent+=d},job.id)
@@ -306,7 +302,7 @@ function popup({doc,params,append,reader}){
  let output='',session
  function run(force=false,delay=0){
  if(current?.merge){mergeWin?.focus();return}
- if(!session?.confirmed||!session.model)return
+ if(!session?.ok||!session.model)return
  if(current?.show===show&&!force)return
  cancel();original=false;cached=false;copied=false;positions[0]=0;result.scrollTop=0;output='';show('')
  const job=current={id:++serial,show};paint()
@@ -323,9 +319,8 @@ function popup({doc,params,append,reader}){
  }
  const translate=button('翻译',async()=>{
  if(!session?.ok){await preferences();return update('status',false)}
- if(!session.confirmed){if(!approveUsage())return;await update('confirm',false)}
  if(!session?.model)await update('refresh',false)
- if(session?.confirmed&&session.model)run()
+ if(session?.ok&&session.model)run()
  },true)
  const stop=button('取消',cancel)
  const copy=button('复制',()=>{const value=original?text:output;if(!value)return;Components.classes['@mozilla.org/widget/clipboardhelper;1'].getService(Components.interfaces.nsIClipboardHelper).copyString(value);copied=true;paint();clearTimeout(resetCopy);resetCopy=setTimeout(()=>{copied=false;if(box.isConnected)paint()},1400)})
@@ -373,9 +368,9 @@ function popup({doc,params,append,reader}){
  else if(op!=='status')show('')
  if(!box.isConnected)return
  session=r
- const ready=r.ok&&r.confirmed&&r.model
+ const ready=r.ok&&r.model
  paint()
- if(!collecting()&&auto&&ready&&!r.blocked&&Services.prefs.getBoolPref(prefix+'auto',false)&&/[a-z]/i.test(text))run(false,320)
+ if(!collecting()&&auto&&ready&&!r.blocked&&Services.prefs.getBoolPref(prefix+'autoTranslate',true)&&/[a-z]/i.test(text))run(false,320)
  }
  append(box)
  parent=box.closest('.selection-popup')
@@ -388,22 +383,19 @@ function popup({doc,params,append,reader}){
  },250)
  update('status',true).then(()=>{if(session?.ok&&!session.model&&!session.blocked)return update('refresh',true)}).catch(()=>show('读取账户失败，请重新划词'))
 }
-function approveUsage(){return Zotero.getMainWindow().confirm('首次翻译将把选区发送至 OpenAI。请在 ChatGPT 用量设置中禁止应用使用积分并关闭自动充值。插件无法代查。确认已关闭或账户无此功能？')}
 async function preferences(){
  const win=Zotero.getMainWindow()
  const s=await rpc('status')
- const auto=Services.prefs.getBoolPref(prefix+'auto',false)
+ const auto=Services.prefs.getBoolPref(prefix+'autoTranslate',true)
  const action=s.unavailable?'重新读取授权':[...waiting.values()].some(h=>h.op==='copyLogin')?'取消登录':s.ok?'退出登录':'复制授权链接'
  const options=[auto?'关闭自动翻译':'开启自动翻译（未缓存的选区将发送至云端）','刷新并选择模型','管理 ChatGPT 用量','清空本地译文缓存',action]
- if(s.ok&&!s.confirmed)options.push('确认积分设置')
  if(s.blocked)options.push('额度恢复后解除暂停')
  const choice={}
  if(!Services.prompt.select(win,'研读 · PaperLens',s.error||(s.ok?'Using ChatGPT plan · '+(s.model||'待刷新'):'尚未授权套餐')+(s.blocked?' · 已暂停':''),options,choice))return
  let r
- if(options[choice.value]==='确认积分设置'){if(approveUsage())r=await rpc('confirm')}
- else if(options[choice.value]==='额度恢复后解除暂停'){if(win.confirm('已核实套餐额度恢复且应用仍禁止使用积分？'))r=await rpc('resume')}
+ if(options[choice.value]==='额度恢复后解除暂停'){r=await rpc('resume')}
  else switch(choice.value){
- case 0:Services.prefs.setBoolPref(prefix+'auto',!auto);break
+ case 0:Services.prefs.setBoolPref(prefix+'autoTranslate',!auto);break
  case 1:{
  r=await rpc('refresh')
  if(!r.models?.length){win.alert(r.error||'暂无可用模型，请检查授权及用量');return}
@@ -417,7 +409,7 @@ async function preferences(){
  case 4:
  if(action==='重新读取授权')return preferences()
  if(action==='复制授权链接')r=await rpc('copyLogin')
- else if(action==='退出登录'){cancel();Services.prefs.setBoolPref(prefix+'auto',false);r=await rpc('logout')}
+ else if(action==='退出登录'){cancel();r=await rpc('logout')}
  else if(child)await child.stdin.write('{"op":"cancelLogin"}\n');break
  }
  if(r?.error)win.alert(r.error)
@@ -425,10 +417,19 @@ async function preferences(){
 function onMainWindowLoad({window}){
  const doc=window.document,menu=doc.getElementById('menu_ToolsPopup')
  if(!menu||doc.getElementById('paperlens-settings'))return
- const item=doc.createXULElement('menuitem')
- item.id='paperlens-settings';item.setAttribute('label','研读 · PaperLens…')
- item.addEventListener('command',preferences);menu.appendChild(item);menus.add(item)
- const entry=doc.createXULElement('menuitem');entry.setAttribute('label','PaperLens · 合并翻译…');entry.addEventListener('command',()=>openMerge(null,window));menu.appendChild(entry);menus.add(entry)
+ const submenu=doc.createXULElement('menu')
+ submenu.id='paperlens-settings'
+ submenu.setAttribute('label','PaperLens')
+ const popup=doc.createXULElement('menupopup')
+ for(const [label,command] of [['划词翻译',()=>preferences()],['独立翻译',()=>openMerge(null,window)]]){
+  const entry=doc.createXULElement('menuitem')
+  entry.setAttribute('label',label)
+  entry.addEventListener('command',command)
+  popup.appendChild(entry)
+ }
+ submenu.appendChild(popup)
+ menu.appendChild(submenu)
+ menus.add(submenu)
 }
 function onMainWindowUnload({window}){for(const m of menus)if(m.ownerDocument===window.document)menus.delete(m)}
 var pdfMenu, pdfBusy=false

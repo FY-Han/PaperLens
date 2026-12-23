@@ -18,7 +18,7 @@ async function status(refresh=false){
  if(!ok)models=[]
  if(refresh&&ok&&!locked())models=(await ai.listModels({signal:AbortSignal.timeout(30000)})).map(x=>x.slug)
  const preferred=models.find(x=>x==='gpt-6-luna')||models.find(x=>/mini|nano/i.test(x))||models[0]
- return {ok,state:s.status,models,model:models.includes(db.flag('model'))?db.flag('model'):preferred,blocked:locked(),confirmed:ok&&!!db.flag('consent'),profile:s.profileId,reconnect:s.status==='reauth_required'&&!!s.profileId,unavailable:s.status==='reauth_required'&&!s.profileId}
+ return {ok,state:s.status,models,model:models.includes(db.flag('model'))?db.flag('model'):preferred,blocked:locked(),profile:s.profileId,reconnect:s.status==='reauth_required'&&!!s.profileId,unavailable:s.status==='reauth_required'&&!s.profileId}
 }
 async function dispatch(m){
  const {id,op}=m
@@ -27,7 +27,7 @@ async function dispatch(m){
  if(op==='cancelLogin'){ai.cancelSignIn();return}
  if(accountBusy)return reply({error:'请先完成或取消登录'})
  try{
- if(['login','logout','refresh','resume','confirm','clear','model'].includes(op)){
+ if(['login','logout','refresh','resume','clear','model'].includes(op)){
   accountBusy=true
   active?.ctrl.abort()
   try{
@@ -47,14 +47,13 @@ async function dispatch(m){
    if(op==='resume')db.mark('blocked','no')
    if(op==='clear')db.clear()
    if(op==='model'&&models.includes(m.model))db.mark('model',m.model)
-   if(op==='confirm'){const s=await status();if(s.ok&&s.profile)db.mark('consent','confirmed')}
    const {profile,...safe}=await status(['login','refresh','resume'].includes(op))
    return reply(safe)
   }finally{accountBusy=false}
  }
  const {profile,...s}=await status()
  if(op==='status')return reply(s)
- if(op!=='translate'||!s.ok||!s.confirmed||!s.model)return reply({error:'请先连接、确认积分设置并选择模型'})
+ if(op!=='translate'||!s.ok||!s.model)return reply({error:'请先连接 ChatGPT 并选择模型'})
  const source=m.merge?m.text.split(/\n\s*\n/).map(normalize).filter(Boolean).join('\n\n'):normalize(m.text)
  const limit=m.merge?48000:8000
  if(!source||source.length>limit)return reply({error:'请选择 1–'+limit+' 个字符'})
