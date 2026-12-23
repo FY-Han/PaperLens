@@ -408,9 +408,9 @@ async function preferences(){
  r=await rpc('refresh')
  if(!r.models?.length){win.alert(r.error||'暂无可用模型，请检查授权及用量');return}
  const n={}
- const rates={'gpt-6-luna':[2.5,.25,12.5],'gpt-5.6-luna':[5,.5,30],'gpt-6-sol':[50,5,250],'gpt-6.1-sol':[50,2.5,250],'gpt-6.2-sol':[50,2.5,250],'gpt-5.6-sol':[125,12.5,750],'gpt-6.1-terra':[25,1.25,125],'gpt-5.6-terra':[50,5,300],'gpt-6-astra':[250,25,1250],'gpt-6.2-astra':[200,10,1000],'gpt-6.3-astra':[200,10,1000]}
- const labels=r.models.map(id=>(id===r.model?'✓ ':'')+id+(id==='gpt-6-luna'?'（默认）':'')+' · '+(rates[id]?.join(' / ')||'费率未列出'))
- if(Services.prompt.select(win,'选择模型','标准速度 · Credits / 百万 Token（输入 / 缓存输入 / 输出）。这里显示额外积分费率，请在管理用量中查看套餐剩余额度。',labels,n))r=await rpc('model',{model:r.models[n.value]})
+ const weights={'gpt-6-luna':1,'gpt-5.6-luna':2.35,'gpt-6-sol':20,'gpt-6.1-sol':20,'gpt-6.2-sol':20,'gpt-5.6-sol':58.82,'gpt-6.1-terra':10,'gpt-5.6-terra':23.53,'gpt-6-astra':100,'gpt-6.2-astra':80,'gpt-6.3-astra':80}
+ const labels=r.models.map(id=>(id===r.model?'✓ ':'')+id+(id==='gpt-6-luna'?'（默认）':'')+' · '+(weights[id]===undefined?'暂无估算':'约 '+weights[id]+'×'))
+ if(Services.prompt.select(win,'选择模型','相对消耗估算 · GPT-6 Luna = 1×。按同一篇论文的额外积分费率比较。',labels,n))r=await rpc('model',{model:r.models[n.value]})
  break}
  case 2:Zotero.launchURL(usage);break
  case 3:if(win.confirm('清空所有本地译文？')){cancel();r=await rpc('clear')}break
