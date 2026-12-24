@@ -478,18 +478,19 @@ function nyuURL(item){
 function selectedPapers(items){
  return [...new Set(items.filter(i=>i.isRegularItem()&&!i.deleted).map(i=>i.id))]
 }
-function eligiblePaper(id){
+function eligiblePaper(id, supplement=false){
  const item=Zotero.Items.get(id)
  if(!item||item.deleted||!item.isRegularItem()||!item.isEditable()||!Zotero.Libraries.get(item.libraryID).filesEditable)return null
+ if(supplement)return item
  return item.getAttachments().some(k=>Zotero.Items.get(k)?.isPDFAttachment())?null:item
 }
-async function attachPDF(id,path){
- const item=eligiblePaper(id)
+async function attachPDF(id,path,supplement=false){
+ const item=eligiblePaper(id,supplement)
  if(!item||stopped)return false
  const head=await IOUtils.read(path,{maxBytes:1024})
  if(!String.fromCharCode(...head).includes('%PDF-')||await Zotero.MIME.getMIMETypeFromFile(path)!=='application/pdf')throw Error('invalid PDF')
- if(!eligiblePaper(id)||stopped)return false
- return Zotero.Attachments.importFromFile({file:path,parentItemID:id,libraryID:item.libraryID,contentType:'application/pdf',fileBaseName:Zotero.Attachments.getFileBaseNameFromItem(item)||'Full Text'})
+ if(!eligiblePaper(id,supplement)||stopped)return false
+ return Zotero.Attachments.importFromFile({file:path,parentItemID:id,libraryID:item.libraryID,contentType:'application/pdf',...(supplement?{title:'补充材料 · '+PathUtils.filename(path)}:{fileBaseName:Zotero.Attachments.getFileBaseNameFromItem(item)||'Full Text'})})
 }
 async function findPDF(item){
  const api=Zotero.Attachments
@@ -515,14 +516,14 @@ async function findPDF(item){
   else await cleanup()
  }
 }
-async function choosePDF(win,item){
+async function choosePDF(win,item,supplement=false){
  const {FilePicker}=ChromeUtils.importESModule('chrome://zotero/content/modules/filePicker.mjs')
  const fp=new FilePicker()
- fp.init(win,'选择 PDF · '+item.getField('title').slice(0,90),fp.modeOpen)
+ fp.init(win,(supplement?'选择补充材料 PDF · ':'选择 PDF · ')+item.getField('title').slice(0,90),fp.modeOpen)
  fp.appendFilter('PDF','*.pdf')
  if(await fp.show()!==fp.returnOK)return false
  if(!win.confirm('确认将下列文件附到这篇文献？\n\n'+PathUtils.filename(fp.file)+'\n\n'+item.getField('title')))return false
- return attachPDF(item.id,fp.file)
+ return attachPDF(item.id,fp.file,supplement)
 }
 function athensTarget(value){
  try{
@@ -579,15 +580,17 @@ async function pdfAction(win,ids){
  if(!ids.length||pdfBusy)return
  pdfBusy=true
  try{
- const selected=ids.filter(eligiblePaper)
- if(!selected.length)return win.alert('所选文献已有 PDF 或不允许添加附件。')
+ if(!ids.some(id=>eligiblePaper(id,true)))return win.alert('所选文献所在文库不允许添加附件。')
  const mode={}
- if(!Services.prompt.select(win,'PaperLens · 添加 PDF','可添加 '+selected.length+' 篇，跳过 '+(ids.length-selected.length)+' 篇。在线查找会向检索服务发送文献标识或题名。',['自动查找并附加 PDF','NYU OpenAthens · 下载后识别新 PDF','从本机选择 PDF'],mode))return
+ if(!Services.prompt.select(win,'PaperLens · 添加 PDF','已有正文 PDF 的条目可选择添加补充材料。在线查找会向检索服务发送文献标识或题名。',['自动查找并附加 PDF','NYU OpenAthens · 下载后识别新 PDF','从本机选择正文 PDF','从本机添加补充材料 PDF'],mode))return
+ const supplement=mode.value===3
+ const selected=ids.filter(id=>eligiblePaper(id,supplement))
+ if(!selected.length)return win.alert('没有可添加正文 PDF 的条目。如需添加 SI，请选择补充材料。')
  let added=0,failed=0,skipped=ids.length-selected.length
  const remaining=[]
  for(const id of selected){
   if(stopped||win.closed)return
-  const item=eligiblePaper(id)
+  const item=eligiblePaper(id,supplement)
   if(!item){skipped++;continue}
   if(mode.value===0){
    try{if(await findPDF(item)){added++;continue}}catch{}
@@ -597,10 +600,10 @@ async function pdfAction(win,ids){
  if(mode.value===0&&remaining.length&&!win.confirm('已添加 '+added+' 篇。另有 '+remaining.length+' 篇未能自动获取。要逐篇通过 NYU OpenAthens 查找并识别下载目录中新增的 PDF 吗？'))failed=remaining.length
  else for(const id of remaining){
   if(stopped||win.closed)return
-  const item=eligiblePaper(id)
+  const item=eligiblePaper(id,supplement)
   if(!item){skipped++;continue}
   try{
-   const saved=mode.value===2?await choosePDF(win,item):await libraryPDF(win,item)
+   const saved=mode.value>=2?await choosePDF(win,item,supplement):await libraryPDF(win,item)
    if(saved==='end'){skipped=ids.length-added-failed;break}
    if(saved)added++
    else skipped++
