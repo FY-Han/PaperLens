@@ -494,16 +494,26 @@ async function attachPDF(id,path){
 async function findPDF(item){
  const api=Zotero.Attachments
  const routes=api.getFileResolvers(item,['doi','url','oa'])
- const link=nyuURL(item)
- if(link)routes.push({pageURL:link,accessMethod:'NYU Libraries'})
  if(!routes.length)return false
  const f=Zotero.getTempDirectory().clone()
  f.append('paperlens.pdf')
  f.createUnique(Components.interfaces.nsIFile.NORMAL_FILE_TYPE,0o600)
+ let timer,expired=false
+ const timeout=new Promise(resolve=>{timer=setTimeout(()=>{expired=true;resolve(null)},12000)})
+ const download=Promise.resolve().then(()=>api.downloadFirstAvailableFile(routes,f.path,{
+  enforceFileType:true,shouldDisplayCaptcha:false,errorDelayMax:0,noRetryOnThrottle:true,
+  onBeforeRequest(){if(expired||stopped)throw Error('PDF search ended')}
+ })).catch(()=>null)
+ const cleanup=()=>IOUtils.remove(f.path,{ignoreAbsent:true}).catch(()=>{})
  try{
-  const found=await api.downloadFirstAvailableFile(routes,f.path,{enforceFileType:true,shouldDisplayCaptcha:false})
-  return found?.url?await attachPDF(item.id,f.path):false
- }finally{await IOUtils.remove(f.path,{ignoreAbsent:true})}
+  const found=await Promise.race([download,timeout])
+  if(expired||stopped||!found?.url)return false
+  return await attachPDF(item.id,f.path)
+ }finally{
+  clearTimeout(timer)
+  if(expired){void download.then(cleanup)}
+  else await cleanup()
+ }
 }
 async function choosePDF(win,item){
  const {FilePicker}=ChromeUtils.importESModule('chrome://zotero/content/modules/filePicker.mjs')
@@ -523,13 +533,15 @@ function athensTarget(value){
  }catch{return null}
 }
 async function publisherLink(item){
+ const direct=athensTarget(item.getField('url'))
+ if(direct)return direct
  const doi=Zotero.Utilities.cleanDOI(item.getField('DOI')||item.getExtraField('DOI')||'')
  if(doi)try{
-  const r=await Zotero.HTTP.request('HEAD','https://doi.org/'+doi,{timeout:9000,errorDelayMax:0,successCodes:false})
+  const r=await Zotero.HTTP.request('HEAD','https://doi.org/'+doi,{timeout:2500,errorDelayMax:0,successCodes:false})
   const link=athensTarget(r.responseURL)
   if(link)return link
  }catch{}
- return athensTarget(item.getField('url'))
+ return null
 }
 async function downloadList(dir){
  return (await IOUtils.getChildren(dir)).filter(p=>/\.pdf$/i.test(p))
@@ -580,7 +592,6 @@ async function pdfAction(win,ids){
   if(mode.value===0){
    try{if(await findPDF(item)){added++;continue}}catch{}
    remaining.push(id)
-   if(selected.length>1)await Zotero.Promise.delay(1000)
   }else remaining.push(id)
  }
  if(mode.value===0&&remaining.length&&!win.confirm('已添加 '+added+' 篇。另有 '+remaining.length+' 篇未能自动获取。要逐篇通过 NYU OpenAthens 查找并识别下载目录中新增的 PDF 吗？'))failed=remaining.length
