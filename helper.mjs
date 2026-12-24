@@ -54,11 +54,11 @@ async function dispatch(m){
  const {profile,...s}=await status()
  if(op==='status')return reply(s)
  if(op!=='translate'||!s.ok||!s.model)return reply({error:'请先连接 ChatGPT 并选择模型'})
- const source=m.merge?m.text.split(/\n\s*\n/).map(normalize).filter(Boolean).join('\n\n'):normalize(m.text)
+ const source=m.merge?m.text.split(/\r?\n(?:[^\S\r\n]*\r?\n)+|\n(?=[\t ]{2,}\S)/).map(normalize).filter(Boolean).join('\n\n'):normalize(m.text)
  const limit=m.merge?48000:8000
  if(!source||source.length>limit)return reply({error:'请选择 1–'+limit+' 个字符'})
  const parts=m.merge?chunks(source):[source]
- const key=cacheKey(m.merge?'merge-v1:'+JSON.stringify(parts):source,s.model,profile)
+ const key=cacheKey(m.merge?'merge-v2:'+JSON.stringify(parts):source,s.model,profile)
  const hit=db.get(key)
  if(hit&&!m.force)return reply({text:hit,cached:true})
  if(locked())return reply({error:'已暂停，请管理用量',blocked:true})
@@ -73,7 +73,7 @@ async function dispatch(m){
   if(locked())throw Error()
   if(text){text+='\n\n';broadcast({delta:'\n\n'})}
   const signal=AbortSignal.any([task.ctrl.signal,AbortSignal.timeout(120000)])
-  const response=await ai.streamResponse({model:s.model,input:[{role:'user',content:JSON.stringify({source:part})}],instructions:m.merge?prompt+' Preserve paragraph breaks. Do not invent missing text at page boundaries.':prompt,signal,onDelta:delta=>{if(!signal.aborted)broadcast({delta})}})
+  const response=await ai.streamResponse({model:s.model,input:[{role:'user',content:JSON.stringify({source:part})}],instructions:m.merge?prompt+' Treat blank lines as paragraph boundaries. Return one translated paragraph for each source paragraph, separated by blank lines. Keep headings and captions in their original positions. Do not invent missing text at page boundaries.':prompt,signal,onDelta:delta=>{if(!signal.aborted)broadcast({delta})}})
   signal.throwIfAborted()
   if(!response.text.trim())throw Error()
   text+=response.text

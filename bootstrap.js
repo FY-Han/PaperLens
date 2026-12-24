@@ -91,7 +91,25 @@ function cancel(){
 }
 var mergeWin, mergeChrome, mergeState, fragments=[]
 function collecting(){return !!mergeWin&&!mergeWin.closed}
-function combinedText(rows){return rows.map(x=>x.text.trim()).filter(Boolean).join('\n\n')}
+function continuesParagraph(previous,row){
+ if(!previous)return false
+ if(row.boundary==='paragraph')return false
+ if(row.boundary==='continue')return true
+ const adjacent=previous.documentID!=null&&previous.documentID===row.documentID
+  &&Number.isInteger(previous.pageIndex)&&row.pageIndex===previous.pageIndex+1
+ return adjacent&&/[a-z\d,;–-]$/i.test(previous.text.trim())&&/^[a-z]/.test(row.text.trim())
+}
+function combinedText(rows){
+ let text='',previous
+ for(const row of rows){
+  const value=row.text.trim()
+  if(!value)continue
+  if(previous)text+=continuesParagraph(previous,row)?' ':'\n\n'
+  text+=value
+  previous=row
+ }
+ return text
+}
 function openMerge(part,owner=Zotero.getMainWindow()){
  if(part&&current?.merge){mergeWin?.focus();mergeWin?.alert('请先取消当前合并翻译，再添加片段。');return}
  if(current&&!current.merge)cancel()
@@ -131,6 +149,15 @@ function openMerge(part,owner=Zotero.getMainWindow()){
     const up=act('上移',()=>move(i-1));up.className='push';up.disabled=!i
     act('下移',()=>move(i+1)).disabled=i===fragments.length-1
     act('删除',()=>fragments.splice(i,1))
+    if(i>0){
+     const boundary=el('select',nav)
+     boundary.setAttribute('aria-label','片段 '+(i+1)+' 与上段的关系')
+     for(const [value,label] of [['auto','自动分段'],['paragraph','另起一段'],['continue','接续上段']]){
+      const opt=el('option',boundary);opt.value=value;opt.textContent=label
+     }
+     boundary.value=row.boundary||'auto'
+     boundary.onchange=()=>{row.boundary=boundary.value;changed()}
+    }
     const field=el('textarea',card)
     field.rows=3;field.spellcheck=false;field.value=row.text
     field.setAttribute('aria-label','片段 '+(i+1))
@@ -330,7 +357,7 @@ function popup({doc,params,append,reader}){
  const addPart=button('＋ 片段',()=>{
   const a=params.annotation,index=a.position?.pageIndex
   const page=a.pageLabel||(Number.isInteger(index)?index+1:'')
-  openMerge({text,source:page?'第 '+page+' 页':'PDF 选区'})
+  openMerge({text,pageIndex:index,documentID:reader.itemID,source:page?'第 '+page+' 页':'PDF 选区'})
  })
  addPart.title='添加到独立合并翻译窗口'
  const resize=button('展开阅读',()=>{wide=!wide;paint()})

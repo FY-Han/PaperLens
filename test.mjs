@@ -92,3 +92,14 @@ test('merge edited fragments in order and omit blanks',()=>{
  assert.equal(ctx.combinedText([{text:' A '},{text:' '},{text:' B'}]),'A\n\nB')
 })
 
+
+test('merge only likely cross-page continuations and permit explicit overrides',()=>{
+ const ctx=vm.createContext({URL})
+ vm.runInContext(readFileSync('bootstrap.js','utf8'),ctx)
+ const previous={text:'The signal was',documentID:1,pageIndex:4}
+ const next={text:'recorded twice.',documentID:1,pageIndex:5}
+ assert.equal(ctx.combinedText([previous,next]),'The signal was recorded twice.')
+ assert.equal(ctx.combinedText([previous,{...next,documentID:2}]),'The signal was\n\nrecorded twice.')
+ assert.equal(ctx.combinedText([previous,{...next,boundary:'paragraph'}]),'The signal was\n\nrecorded twice.')
+ assert.equal(ctx.combinedText([previous,{text:'Recorded twice.',boundary:'continue'}]),'The signal was Recorded twice.')
+})
